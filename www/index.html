@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-size="normal">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sona Computer Academy</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="app-header">
+    <div class="header-top">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">SCA</span>
+        <div>
+          <h1>Sona Computer Academy</h1>
+          <p class="subtitle">Windows, Linux (Sona OS) &amp; IT Course</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn-secondary" id="btn-quick-contrast" aria-pressed="false">High Contrast</button>
+        <button type="button" class="btn-secondary" id="btn-quick-large" aria-pressed="false">Large Text</button>
+        <button type="button" class="btn-secondary" id="btn-stop-speech">Stop Speech</button>
+      </div>
+    </div>
+    <div class="progress-strip" aria-label="Course completion progress">
+      <div class="progress-meta">
+        <span id="hdr-progress-text">Overall Progress: 0%</span>
+        <span id="hdr-cert-badge" class="badge">In Progress</span>
+      </div>
+      <div class="progress-track" role="progressbar" id="hdr-progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="progress-fill" id="hdr-progress-fill" style="width: 0%"></div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="main-nav" aria-label="Primary sections" role="tablist">
+    <button type="button" role="tab" class="nav-btn" data-view="home" aria-selected="true">Home</button>
+    <button type="button" role="tab" class="nav-btn" data-view="courses" aria-selected="false">Courses</button>
+    <button type="button" role="tab" class="nav-btn" data-view="tools" aria-selected="false">Tools</button>
+    <button type="button" role="tab" class="nav-btn" data-view="exam" aria-selected="false">IT Exam</button>
+    <button type="button" role="tab" class="nav-btn" data-view="progress" aria-selected="false">Progress</button>
+    <button type="button" role="tab" class="nav-btn" data-view="settings" aria-selected="false">Settings</button>
+  </nav>
+
+  <div id="banner" class="banner hidden" role="status" aria-live="polite"></div>
+  <div id="sr-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <main id="main" class="main-content" tabindex="-1"></main>
+
+  <script src="course_data.js"></script>
+  <script src="sounds.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

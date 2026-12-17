@@ -1,0 +1,16 @@
+result
+result-*
+build/
+cache/
+mobile/android/build/
+mobile/android/release.keystore
+mobile/android/release.keystore.password
+windows/build/
+windows/cache/
+*.apk
+*.idsig
+*.zip
+*.exe
+*.tar.gz
+__pycache__/
+*.pyc

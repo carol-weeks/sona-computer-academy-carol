@@ -1,0 +1,839 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Sona Computer Academy for Linux / Sona OS: native GTK 3 app with GJS, ATK for Linda,
+// GStreamer congratulatory sound effects, and high-contrast / large-text themes.
+
+imports.gi.versions.Gtk = "3.0";
+imports.gi.versions.Gdk = "3.0";
+imports.gi.versions.Atk = "1.0";
+const { Gtk, Gdk, GLib, Gio, Atk } = imports.gi;
+const System = imports.system;
+let Gst = null;
+try {
+  imports.gi.versions.Gst = "1.0";
+  Gst = imports.gi.Gst;
+  Gst.init(null);
+} catch (e) {
+  Gst = null;
+}
+
+const VERSION = "1.0.0";
+const APP_ID = "org.sona.ComputerAcademy";
+const NAME = "Sona Computer Academy";
+const HERE = GLib.path_get_dirname(System.programPath || System.programInvocationName);
+const WWW = GLib.getenv("SONA_ACADEMY_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
+
+function readText(path) {
+  const [, bytes] = GLib.file_get_contents(path);
+  return new TextDecoder().decode(bytes);
+}
+
+const NS = (0, eval)(
+  ["course_data.js", "sounds.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
+  "\n;({ LEVELS, MODULES, IT_QUESTIONS, TRANSLATOR_ITEMS, LAB_TASKS, FLASHCARDS, getModule, checkLabCommand, computeProgress, SOUND_NAMES, makeSound, wavBytes })"
+);
+
+if (ARGV.indexOf("--headless-check") !== -1) {
+  const wav = NS.wavBytes(NS.makeSound("course_complete"));
+  print("HEADLESS_OK modules=" + NS.MODULES.length + " it=" + NS.IT_QUESTIONS.length + " wav=" + wav.length);
+  System.exit(0);
+}
+
+// ---- Saved state & settings ----
+const DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "sona-computer-academy"]);
+const FILE = GLib.build_filenamev([DIR, "data.json"]);
+const DEFAULTS = {
+  speech: true,
+  speakMenus: null,
+  rate: 175,
+  sounds: true,
+  volume: 85,
+  contrast: false,
+  large: false
+};
+
+function screenReaderRunning() {
+  try {
+    const [, out] = GLib.spawn_command_line_sync("pgrep -f -i -c /linda-|orca");
+    return parseInt(new TextDecoder().decode(out), 10) > 0;
+  } catch (e) {
+    return false;
+  }
+}
+
+function loadState() {
+  let d = {};
+  try { d = JSON.parse(readText(FILE)); } catch (e) { /* fresh */ }
+  const settings = Object.assign({}, DEFAULTS, d.settings || {});
+  if (settings.speakMenus === null) settings.speakMenus = !screenReaderRunning();
+  return {
+    settings,
+    learnerName: d.learnerName || "Josh",
+    completedLectures: d.completedLectures || {},
+    quizScores: d.quizScores || {},
+    completedLabs: d.completedLabs || {},
+    practicedTranslator: d.practicedTranslator || {},
+    completedDecks: d.completedDecks || {},
+    itBestScore: d.itBestScore || 0
+  };
+}
+
+// ---- Speech Helper ----
+class Speaker {
+  constructor() {
+    this.pipe = null;
+    this.proc = null;
+    try {
+      this.proc = Gio.Subprocess.new(
+        ["python3", GLib.build_filenamev([HERE, "speak_helper.py"])],
+        Gio.SubprocessFlags.STDIN_PIPE
+      );
+      this.pipe = this.proc.get_stdin_pipe();
+    } catch (e) {
+      this.proc = null;
+    }
+  }
+  send(line) {
+    if (!this.pipe) return;
+    try { this.pipe.write_all(new TextEncoder().encode(line + "\n"), null); } catch (e) { this.pipe = null; }
+  }
+  say(text, urgent, rate) {
+    this.send("SAY " + Math.round(rate || 175) + " " + (urgent ? 1 : 0) + " 0 " + String(text).replace(/\s+/g, " "));
+  }
+  stop() { this.send("STOP"); }
+  close() { this.stop(); if (this.proc) this.proc.force_exit(); }
+}
+
+// ---- GStreamer Sound Effects ----
+class Audio {
+  constructor(settings) {
+    this.settings = settings;
+    this.playing = new Set();
+    this.dir = GLib.build_filenamev([GLib.get_user_cache_dir(), "sona-computer-academy", "sounds-" + VERSION]);
+    this.ok = Gst !== null && Gst.ElementFactory.find("playbin") !== null;
+    if (this.ok) {
+      GLib.mkdir_with_parents(this.dir, 0o755);
+      for (const n of NS.SOUND_NAMES) {
+        const p = this.path(n);
+        if (!GLib.file_test(p, GLib.FileTest.EXISTS)) {
+          GLib.file_set_contents(p, NS.wavBytes(NS.makeSound(n)));
+        }
+      }
+    }
+  }
+  path(n) { return GLib.build_filenamev([this.dir, n + ".wav"]); }
+  play(n) {
+    if (!this.ok || !this.settings.sounds || this.playing.size > 12) return;
+    const pb = Gst.ElementFactory.make("playbin", null);
+    if (!pb) return;
+    pb.set_property("uri", GLib.filename_to_uri(this.path(n), null));
+    pb.set_property("volume", Math.max(0, Math.min(1, (this.settings.volume || 85) / 100)));
+    const bus = pb.get_bus();
+    bus.add_signal_watch();
+    bus.connect("message", (_b, m) => {
+      if (m.type === Gst.MessageType.EOS || m.type === Gst.MessageType.ERROR) {
+        pb.set_state(Gst.State.NULL);
+        bus.remove_signal_watch();
+        this.playing.delete(pb);
+      }
+    });
+    this.playing.add(pb);
+    pb.set_state(Gst.State.PLAYING);
+  }
+  stopAll() {
+    for (const pb of this.playing) pb.set_state(Gst.State.NULL);
+    this.playing.clear();
+  }
+}
+
+function accName(w, name, desc) {
+  const acc = w.get_accessible();
+  if (acc) {
+    if (name) Atk.Object.prototype.set_name.call(acc, name);
+    if (desc) Atk.Object.prototype.set_description.call(acc, desc);
+  }
+  if (desc) w.set_tooltip_text(desc);
+  return w;
+}
+
+class AcademyWin {
+  constructor(app) {
+    this.data = loadState();
+    this.settings = this.data.settings;
+    this.speaker = new Speaker();
+    this.audio = new Audio(this.settings);
+    this.win = new Gtk.ApplicationWindow({ application: app, title: NAME, default_width: 1080, default_height: 780 });
+    this.css = new Gtk.CssProvider();
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), this.css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+
+    this.selectedModule = NS.MODULES[0];
+    this.lectureIdx = 0;
+    this.quizState = null;
+    this.examState = null;
+    this.labIdx = 0;
+    this.cardDeck = "All";
+    this.cardIdx = 0;
+    this.cardFlipped = false;
+    this.activeReadText = "Welcome to Sona Computer Academy. Pick a course module or tool tab to get started.";
+
+    const root = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8, margin: 12 });
+    this.win.add(root);
+
+    // Top Header
+    const topBar = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    this.headerTitle = new Gtk.Label({ label: NAME + " — Windows, Linux (Sona OS) & IT", xalign: 0 });
+    this.headerTitle.get_style_context().add_class("title");
+    topBar.pack_start(this.headerTitle, true, true, 0);
+
+    this.btnRead = this.mkBtn("Read Aloud (Alt+R)", () => this.say(this.activeReadText, true), "Read the active section aloud");
+    this.btnStop = this.mkBtn("Stop Speech (Esc)", () => this.speaker.stop(), "Stop read-aloud speech");
+    this.btnContrast = this.mkBtn("High Contrast", () => this.toggleContrast(), "Toggle high contrast colors");
+    this.btnLarge = this.mkBtn("Large Text", () => this.toggleLarge(), "Toggle large font size");
+    topBar.pack_start(this.btnRead, false, false, 0);
+    topBar.pack_start(this.btnStop, false, false, 0);
+    topBar.pack_start(this.btnContrast, false, false, 0);
+    topBar.pack_start(this.btnLarge, false, false, 0);
+    root.pack_start(topBar, false, false, 0);
+
+    // Progress Bar & Status Line
+    this.progressBar = new Gtk.ProgressBar({ show_text: true });
+    root.pack_start(this.progressBar, false, false, 0);
+    this.statusLbl = new Gtk.Label({ label: "Ready.", xalign: 0, wrap: true });
+    this.statusLbl.get_style_context().add_class("status-msg");
+    root.pack_start(this.statusLbl, false, false, 0);
+
+    // Main Notebook Tabs
+    this.notebook = new Gtk.Notebook();
+    root.pack_start(this.notebook, true, true, 0);
+
+    this.notebook.append_page(this.buildCoursesTab(), new Gtk.Label({ label: "Courses" }));
+    this.notebook.append_page(this.buildTranslatorTab(), new Gtk.Label({ label: "Translator" }));
+    this.notebook.append_page(this.buildLabTab(), new Gtk.Label({ label: "Command Lab" }));
+    this.notebook.append_page(this.buildFlashcardsTab(), new Gtk.Label({ label: "Flashcards" }));
+    this.notebook.append_page(this.buildExamTab(), new Gtk.Label({ label: "IT Exam" }));
+    this.notebook.append_page(this.buildProgressTab(), new Gtk.Label({ label: "Progress" }));
+    this.notebook.append_page(this.buildSettingsTab(), new Gtk.Label({ label: "Settings" }));
+
+    this.notebook.connect("switch-page", (_nb, _page, num) => {
+      this.audio.play("nav");
+      if (num === 5) this.refreshProgressTab();
+    });
+
+    this.win.connect("key-press-event", (_w, ev) => this.onKey(ev));
+    this.win.connect("set-focus", (_w, w) => this.onFocus(w));
+    this.win.connect("delete-event", () => { this.quit(); return false; });
+
+    this.applyStyle();
+    this.refreshProgressHeader();
+    this.selectModule(NS.MODULES[0], 0);
+    this.refreshLab();
+    this.refreshFlashcard();
+    this.refreshProgressTab();
+    this.win.show_all();
+  }
+
+  save() {
+    try {
+      GLib.mkdir_with_parents(DIR, 0o700);
+      GLib.file_set_contents(FILE, JSON.stringify(this.data, null, 2));
+    } catch (e) { /* ignore */ }
+  }
+
+  announce(msg, sound) {
+    this.statusLbl.set_text(msg);
+    if (sound) this.audio.play(sound);
+    if (this.settings.speech && this.settings.speakMenus) {
+      this.speaker.say(msg, true, this.settings.rate);
+    }
+  }
+
+  say(text, urgent) {
+    if (!text) return;
+    if (this.settings.speech) this.speaker.say(text, urgent, this.settings.rate);
+  }
+
+  mkBtn(label, fn, desc) {
+    const b = new Gtk.Button({ label });
+    b.set_use_underline(false);
+    b.connect("clicked", () => fn());
+    return accName(b, label, desc);
+  }
+
+  applyStyle() {
+    const sz = this.settings.large ? 20 : 15;
+    const colors = this.settings.contrast
+      ? "window, box, scrolledwindow, list, row, textview, text { background: #000; color: #fff; } " +
+        "button { background: #000; color: #ffe600; border: 2px solid #ffe600; padding: 8px 12px; } " +
+        "button:focus, row:selected { background: #ffe600; color: #000; } " +
+        "entry { background: #000; color: #fff; border: 2px solid #fff; }"
+      : "window { background: #f3f6fa; color: #0f172a; } " +
+        "button { padding: 8px 12px; } " +
+        "button:focus { outline: 3px solid #1d4ed8; } " +
+        ".status-msg { background: #e2e8f0; padding: 8px 12px; border-radius: 6px; font-weight: 600; }";
+    this.css.load_from_data(
+      `* { font-size: ${sz}px; } .title { font-size: ${sz + 5}px; font-weight: bold; } ${colors}`
+    );
+  }
+
+  toggleContrast() {
+    this.settings.contrast = !this.settings.contrast;
+    this.save();
+    this.applyStyle();
+    this.announce("High contrast " + (this.settings.contrast ? "enabled." : "disabled."), "nav");
+  }
+
+  toggleLarge() {
+    this.settings.large = !this.settings.large;
+    this.save();
+    this.applyStyle();
+    this.announce("Large text " + (this.settings.large ? "enabled." : "disabled."), "nav");
+  }
+
+  refreshProgressHeader() {
+    const p = NS.computeProgress(this.data);
+    this.progressBar.set_fraction(p.percent / 100);
+    this.progressBar.set_text(
+      `Course Progress: ${p.percent}% (${p.passedModules}/${p.totalModules} modules passed, ${p.completedLectures}/${p.totalLectures} lectures, ${p.completedLabs}/${p.totalLabs} labs)`
+    );
+    accName(this.progressBar, `Course Progress ${p.percent} percent`, null);
+  }
+
+  onFocus(w) {
+    if (!w || !this.settings.speakMenus) return;
+    const acc = w.get_accessible();
+    let t = acc ? Atk.Object.prototype.get_name.call(acc) || "" : "";
+    if (w instanceof Gtk.CheckButton) t += w.get_active() ? ", on" : ", off";
+    if (t) this.speaker.say(t, true, this.settings.rate);
+  }
+
+  onKey(ev) {
+    const [, key] = ev.get_keyval();
+    const [, state] = ev.get_state();
+    const ctrl = (state & Gdk.ModifierType.CONTROL_MASK) !== 0;
+    const alt = (state & Gdk.ModifierType.MOD1_MASK) !== 0;
+    if (ctrl && (key === Gdk.KEY_q || key === Gdk.KEY_Q)) {
+      this.quit();
+      return true;
+    }
+    if (alt && (key === Gdk.KEY_r || key === Gdk.KEY_R)) {
+      this.say(this.activeReadText, true);
+      return true;
+    }
+    if (key === Gdk.KEY_Escape) {
+      this.speaker.stop();
+      return true;
+    }
+    const num = key >= Gdk.KEY_1 && key <= Gdk.KEY_4 ? key - Gdk.KEY_1 : -1;
+    if (num >= 0) {
+      const pg = this.notebook.get_current_page();
+      if (pg === 0 && this.quizState && this.quizBtns[num] && this.quizBtns[num].get_sensitive()) {
+        this.quizBtns[num].clicked();
+        return true;
+      }
+      if (pg === 4 && this.examState && this.examBtns[num] && this.examBtns[num].get_sensitive()) {
+        this.examBtns[num].clicked();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // ---- Tab 1: Courses ----
+  buildCoursesTab() {
+    const hbox = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 12, margin: 10 });
+    const left = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8 });
+    left.set_size_request(330, -1);
+
+    this.levelCombo = new Gtk.ComboBoxText();
+    this.levelCombo.append("all", "All Levels (12 Modules)");
+    for (const l of NS.LEVELS) this.levelCombo.append(l.id, l.name);
+    this.levelCombo.set_active(0);
+    accName(this.levelCombo, "Filter course level", null);
+    this.levelCombo.connect("changed", () => this.populateModulesList());
+    left.pack_start(this.levelCombo, false, false, 0);
+
+    this.modList = new Gtk.ListBox();
+    this.modList.connect("row-selected", (_lb, row) => {
+      if (row && row._mod) this.selectModule(row._mod, 0);
+    });
+    const modScroll = new Gtk.ScrolledWindow();
+    modScroll.add(this.modList);
+    left.pack_start(modScroll, true, true, 0);
+    hbox.pack_start(left, false, false, 0);
+
+    const right = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8 });
+    this.courseRightStack = new Gtk.Stack();
+    right.pack_start(this.courseRightStack, true, true, 0);
+
+    // Lecture View
+    const lecBox = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8 });
+    this.modTitleLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    this.modTitleLbl.get_style_context().add_class("title");
+    lecBox.pack_start(this.modTitleLbl, false, false, 0);
+
+    const lecNav = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 6 });
+    this.lecPickerBtns = [0, 1, 2].map(i => this.mkBtn("Lecture " + (i + 1), () => this.selectModule(this.selectedModule, i), "Open lecture " + (i + 1)));
+    for (const b of this.lecPickerBtns) lecNav.pack_start(b, false, false, 0);
+    this.btnCompleteLec = this.mkBtn("Mark Lecture Complete", () => this.completeCurrentLecture(), "Mark this lecture finished and earn progress");
+    this.btnStartModQuiz = this.mkBtn("Start Module Quiz", () => this.startModuleQuiz(), "Start the 6-question module quiz");
+    lecNav.pack_start(this.btnCompleteLec, false, false, 0);
+    lecNav.pack_start(this.btnStartModQuiz, false, false, 0);
+    lecBox.pack_start(lecNav, false, false, 0);
+
+    this.lecTextView = new Gtk.TextView({ editable: false, wrap_mode: Gtk.WrapMode.WORD });
+    accName(this.lecTextView, "Lecture content", "Use arrow keys to read line by line with Linda");
+    const lecScroll = new Gtk.ScrolledWindow();
+    lecScroll.add(this.lecTextView);
+    lecBox.pack_start(lecScroll, true, true, 0);
+    this.courseRightStack.add_named(lecBox, "lecture");
+
+    // Module Quiz View
+    const qBox = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 10 });
+    this.quizPromptLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    this.quizPromptLbl.get_style_context().add_class("title");
+    qBox.pack_start(this.quizPromptLbl, false, false, 0);
+    this.quizBtns = [0, 1, 2, 3].map(i => this.mkBtn("Choice " + (i + 1), () => this.answerModuleQuiz(i), "Press " + (i + 1)));
+    for (const b of this.quizBtns) qBox.pack_start(b, false, false, 0);
+    this.quizFeedbackLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    qBox.pack_start(this.quizFeedbackLbl, false, false, 0);
+    const qFoot = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    this.btnQuizNext = this.mkBtn("Next Question", () => this.nextModuleQuiz(), "Advance quiz");
+    this.btnQuizBack = this.mkBtn("Back to Lecture", () => this.courseRightStack.set_visible_child_name("lecture"), "Return to lectures");
+    qFoot.pack_start(this.btnQuizNext, false, false, 0);
+    qFoot.pack_start(this.btnQuizBack, false, false, 0);
+    qBox.pack_start(qFoot, false, false, 0);
+    this.courseRightStack.add_named(qBox, "quiz");
+
+    hbox.pack_start(right, true, true, 0);
+    this.populateModulesList();
+    return hbox;
+  }
+
+  populateModulesList() {
+    for (const ch of this.modList.get_children()) this.modList.remove(ch);
+    const lvl = this.levelCombo.get_active_id() || "all";
+    for (const m of NS.MODULES) {
+      if (lvl !== "all" && m.level !== lvl) continue;
+      const done = m.lectures.filter(l => !!this.data.completedLectures[l.id]).length;
+      const best = this.data.quizScores[m.id];
+      const text = `${m.number}. ${m.title} (${m.platform}) — ${done}/${m.lectures.length} lectures` + (typeof best === "number" ? `, Quiz ${best}%` : "");
+      const row = new Gtk.ListBoxRow();
+      row._mod = m;
+      const lbl = new Gtk.Label({ label: text, xalign: 0, wrap: true, margin: 6 });
+      row.add(lbl);
+      accName(row, text, m.summary);
+      this.modList.add(row);
+    }
+    this.modList.show_all();
+  }
+
+  selectModule(mod, lecIdx) {
+    this.selectedModule = mod;
+    this.lectureIdx = Math.max(0, Math.min(mod.lectures.length - 1, lecIdx || 0));
+    this.courseRightStack.set_visible_child_name("lecture");
+    const lec = mod.lectures[this.lectureIdx];
+    const done = !!this.data.completedLectures[lec.id];
+    this.modTitleLbl.set_text(`Module ${mod.number}: ${mod.title} — ${lec.title}` + (done ? " [Completed]" : ""));
+
+    mod.lectures.forEach((l, i) => {
+      const ld = !!this.data.completedLectures[l.id];
+      this.lecPickerBtns[i].set_label(`Lecture ${i + 1}${ld ? " (Done)" : ""}`);
+    });
+    this.btnCompleteLec.set_label(done ? "Lecture Done (Replay Sound)" : "Mark Lecture Complete");
+
+    let text = `${lec.title} (${lec.duration})\nPlatform: ${mod.platform}\n\n${lec.body}\n\nKEY TAKEAWAYS:\n`;
+    for (const tk of lec.takeaways) text += `• ${tk}\n`;
+    if (lec.commands && lec.commands.length) {
+      text += `\nCOMMANDS (WINDOWS / LINUX / SONA OS):\n`;
+      for (const c of lec.commands) {
+        text += `- ${c.label}\n  Windows: ${c.windows}\n  Linux:   ${c.linux}\n  Sona OS: ${c.sona}\n`;
+      }
+    }
+    this.lecTextView.get_buffer().set_text(text, -1);
+    this.activeReadText = text;
+  }
+
+  completeCurrentLecture() {
+    const lec = this.selectedModule.lectures[this.lectureIdx];
+    this.data.completedLectures[lec.id] = true;
+    this.save();
+    this.refreshProgressHeader();
+    this.populateModulesList();
+    this.selectModule(this.selectedModule, this.lectureIdx);
+    const p = NS.computeProgress(this.data);
+    this.announce(
+      `Congratulations! Lecture "${lec.title}" completed. Overall course progress is ${p.percent}%.`,
+      p.percent === 100 ? "course_complete" : "task_complete"
+    );
+  }
+
+  startModuleQuiz() {
+    this.quizState = { mod: this.selectedModule, qs: this.selectedModule.quiz, idx: 0, right: 0, answered: false };
+    this.courseRightStack.set_visible_child_name("quiz");
+    this.renderModuleQuizQ();
+  }
+
+  renderModuleQuizQ() {
+    const qs = this.quizState;
+    if (qs.idx >= qs.qs.length) {
+      const pct = Math.round((qs.right / qs.qs.length) * 100);
+      const passed = pct >= 70;
+      if (pct > (this.data.quizScores[qs.mod.id] || 0)) this.data.quizScores[qs.mod.id] = pct;
+      this.save();
+      this.refreshProgressHeader();
+      this.populateModulesList();
+      const p = NS.computeProgress(this.data);
+      const snd = passed ? (p.passedModules === p.totalModules ? "course_complete" : "module_complete") : "wrong";
+      this.quizPromptLbl.set_text(`Module ${qs.mod.number} Quiz Finished: ${qs.right}/${qs.qs.length} (${pct}%)`);
+      this.quizFeedbackLbl.set_text(passed ? "Congratulations! You passed this module!" : "Score 70% or higher to pass. Review the lectures and try again!");
+      for (const b of this.quizBtns) b.set_sensitive(false);
+      this.btnQuizNext.set_sensitive(false);
+      this.announce(`Module quiz score: ${pct} percent.`, snd);
+      return;
+    }
+    const q = qs.qs[qs.idx];
+    this.quizPromptLbl.set_text(`Question ${qs.idx + 1} of ${qs.qs.length}: ${q.q}`);
+    this.quizFeedbackLbl.set_text("Press keys 1 through 4 or click an answer.");
+    this.btnQuizNext.set_sensitive(false);
+    q.choices.forEach((c, i) => {
+      this.quizBtns[i].set_label(`${i + 1}. ${c}`);
+      this.quizBtns[i].set_sensitive(true);
+      accName(this.quizBtns[i], `${i + 1}, ${c}`, null);
+    });
+    this.activeReadText = q.q + ". " + q.choices.map((c, i) => (i + 1) + ", " + c).join(". ");
+  }
+
+  answerModuleQuiz(choiceIdx) {
+    const qs = this.quizState;
+    if (!qs || qs.answered || qs.idx >= qs.qs.length) return;
+    qs.answered = true;
+    const q = qs.qs[qs.idx];
+    const ok = choiceIdx === q.answer;
+    if (ok) qs.right++;
+    for (const b of this.quizBtns) b.set_sensitive(false);
+    this.btnQuizNext.set_sensitive(true);
+    const msg = (ok ? "Correct! " : `Wrong. Correct answer is ${q.answer + 1}: ${q.choices[q.answer]}. `) + q.explain;
+    this.quizFeedbackLbl.set_text(msg);
+    this.announce(msg, ok ? "correct" : "wrong");
+  }
+
+  nextModuleQuiz() {
+    if (!this.quizState) return;
+    this.quizState.idx++;
+    this.quizState.answered = false;
+    this.renderModuleQuizQ();
+  }
+
+  // ---- Tab 2: Translator ----
+  buildTranslatorTab() {
+    const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8, margin: 10 });
+    this.trSearch = new Gtk.SearchEntry({ placeholder_text: "Search Windows, Linux, or Sona commands..." });
+    accName(this.trSearch, "Search Windows to Linux and Sona translator", null);
+    this.trSearch.connect("search-changed", () => this.populateTranslator());
+    box.pack_start(this.trSearch, false, false, 0);
+
+    const hbox = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 10 });
+    this.trList = new Gtk.ListBox();
+    this.trList.set_size_request(360, -1);
+    const scroll = new Gtk.ScrolledWindow();
+    scroll.add(this.trList);
+    hbox.pack_start(scroll, false, false, 0);
+
+    const detailBox = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8 });
+    this.trDetailLbl = new Gtk.Label({ label: "Select any task to compare Windows, Linux, and Sona OS.", xalign: 0, wrap: true });
+    this.trBtnPractice = this.mkBtn("Mark Practiced", () => {
+      if (!this.curTr) return;
+      this.data.practicedTranslator[this.curTr.id] = true;
+      this.save();
+      this.announce(`Marked ${this.curTr.task} practiced!`, "task_complete");
+    }, "Mark this translator item practiced");
+    detailBox.pack_start(this.trDetailLbl, true, true, 0);
+    detailBox.pack_start(this.trBtnPractice, false, false, 0);
+    hbox.pack_start(detailBox, true, true, 0);
+
+    this.trList.connect("row-selected", (_lb, row) => {
+      if (!row || !row._item) return;
+      const it = row._item;
+      this.curTr = it;
+      const txt = `${it.task} (${it.category})\n\nWindows: ${it.windows}\nLinux:   ${it.linux}\nSona OS: ${it.sona}\n\nTip: ${it.tip}`;
+      this.trDetailLbl.set_text(txt);
+      this.activeReadText = txt;
+    });
+
+    box.pack_start(hbox, true, true, 0);
+    this.populateTranslator();
+    return box;
+  }
+
+  populateTranslator() {
+    for (const ch of this.trList.get_children()) this.trList.remove(ch);
+    const q = (this.trSearch.get_text() || "").trim().toLowerCase();
+    for (const it of NS.TRANSLATOR_ITEMS) {
+      if (q && (it.task + " " + it.windows + " " + it.linux + " " + it.sona).toLowerCase().indexOf(q) === -1) continue;
+      const row = new Gtk.ListBoxRow();
+      row._item = it;
+      const labelText = `${it.category}: ${it.task}`;
+      row.add(new Gtk.Label({ label: labelText, xalign: 0, wrap: true, margin: 6 }));
+      accName(row, labelText, `Windows ${it.windows}, Sona ${it.sona}`);
+      this.trList.add(row);
+    }
+    this.trList.show_all();
+  }
+
+  // ---- Tab 3: Command Lab ----
+  buildLabTab() {
+    const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8, margin: 10 });
+    const nav = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    this.labTitleLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    this.labTitleLbl.get_style_context().add_class("title");
+    nav.pack_start(this.labTitleLbl, true, true, 0);
+    nav.pack_start(this.mkBtn("Prev Task", () => { this.labIdx = (this.labIdx - 1 + NS.LAB_TASKS.length) % NS.LAB_TASKS.length; this.refreshLab(); }, null), false, false, 0);
+    nav.pack_start(this.mkBtn("Next Task", () => { this.labIdx = (this.labIdx + 1) % NS.LAB_TASKS.length; this.refreshLab(); }, null), false, false, 0);
+    box.pack_start(nav, false, false, 0);
+
+    this.labScenarioLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    box.pack_start(this.labScenarioLbl, false, false, 0);
+
+    const entryRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    this.labEntry = new Gtk.Entry({ placeholder_text: "Type the exact command and press Check Command..." });
+    accName(this.labEntry, "Command Lab input", null);
+    this.labEntry.connect("activate", () => this.submitLabText());
+    entryRow.pack_start(this.labEntry, true, true, 0);
+    entryRow.pack_start(this.mkBtn("Check Command", () => this.submitLabText(), null), false, false, 0);
+    entryRow.pack_start(this.mkBtn("Hint", () => this.announce("Hint: " + NS.LAB_TASKS[this.labIdx].hint, "nav"), null), false, false, 0);
+    box.pack_start(entryRow, false, false, 0);
+
+    box.pack_start(new Gtk.Label({ label: "Or pick a command choice:", xalign: 0 }), false, false, 0);
+    this.labChoiceBtns = [0, 1, 2, 3].map(i => this.mkBtn("Option " + (i + 1), () => this.pickLabChoice(i), null));
+    for (const b of this.labChoiceBtns) box.pack_start(b, false, false, 0);
+
+    this.labFeedbackLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    box.pack_start(this.labFeedbackLbl, false, false, 0);
+    return box;
+  }
+
+  refreshLab() {
+    const t = NS.LAB_TASKS[this.labIdx];
+    const done = !!this.data.completedLabs[t.id];
+    this.labTitleLbl.set_text(`Command Lab ${this.labIdx + 1}/${NS.LAB_TASKS.length}: ${t.title} (${t.os}, ${t.level})` + (done ? " [Completed]" : ""));
+    this.labScenarioLbl.set_text(t.scenario);
+    this.labEntry.set_text("");
+    t.choices.forEach((c, i) => {
+      this.labChoiceBtns[i].set_label(`${i + 1}. ${c}`);
+      accName(this.labChoiceBtns[i], `${i + 1}, ${c}`, null);
+    });
+    this.labFeedbackLbl.set_text(done ? "Completed: " + t.explain : "Type the command or choose one of the 4 options.");
+    this.activeReadText = `${t.title}. ${t.scenario}`;
+  }
+
+  finishLab(ok) {
+    const t = NS.LAB_TASKS[this.labIdx];
+    if (ok) {
+      this.data.completedLabs[t.id] = true;
+      this.save();
+      this.refreshProgressHeader();
+      this.refreshLab();
+      const p = NS.computeProgress(this.data);
+      this.announce("Correct! " + t.explain, p.percent === 100 ? "course_complete" : "task_complete");
+    } else {
+      this.labFeedbackLbl.set_text("Not quite. Try the hint or pick the matching choice.");
+      this.announce("Not quite. Try again or use Hint.", "wrong");
+    }
+  }
+
+  submitLabText() { this.finishLab(NS.checkLabCommand(NS.LAB_TASKS[this.labIdx], this.labEntry.get_text())); }
+  pickLabChoice(i) { this.finishLab(i === NS.LAB_TASKS[this.labIdx].answer); }
+
+  // ---- Tab 4: Flashcards ----
+  buildFlashcardsTab() {
+    const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 10, margin: 14 });
+    this.deckCombo = new Gtk.ComboBoxText();
+    const decks = ["All"];
+    for (const c of NS.FLASHCARDS) if (decks.indexOf(c.deck) === -1) decks.push(c.deck);
+    for (const d of decks) this.deckCombo.append(d, d === "All" ? `All Decks (${NS.FLASHCARDS.length} cards)` : d);
+    this.deckCombo.set_active(0);
+    this.deckCombo.connect("changed", () => {
+      this.cardDeck = this.deckCombo.get_active_id() || "All";
+      this.cardIdx = 0;
+      this.cardFlipped = false;
+      this.refreshFlashcard();
+    });
+    box.pack_start(this.deckCombo, false, false, 0);
+
+    this.cardMetaLbl = new Gtk.Label({ label: "", xalign: 0 });
+    this.cardFaceLbl = new Gtk.Label({ label: "", xalign: 0.5, wrap: true });
+    this.cardFaceLbl.get_style_context().add_class("title");
+    box.pack_start(this.cardMetaLbl, false, false, 0);
+    box.pack_start(this.cardFaceLbl, true, true, 0);
+
+    const row = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    row.pack_start(this.mkBtn("Flip Card", () => { this.cardFlipped = !this.cardFlipped; this.audio.play("nav"); this.refreshFlashcard(); }, null), false, false, 0);
+    row.pack_start(this.mkBtn("Previous Card", () => { const cards = this.deckCards(); this.cardIdx = (this.cardIdx - 1 + cards.length) % cards.length; this.cardFlipped = false; this.refreshFlashcard(); }, null), false, false, 0);
+    row.pack_start(this.mkBtn("Got It / Next", () => this.nextFlashcard(), null), false, false, 0);
+    box.pack_start(row, false, false, 0);
+    return box;
+  }
+
+  deckCards() {
+    return NS.FLASHCARDS.filter(c => this.cardDeck === "All" || c.deck === this.cardDeck);
+  }
+
+  refreshFlashcard() {
+    const cards = this.deckCards();
+    const c = cards[this.cardIdx % cards.length];
+    this.cardMetaLbl.set_text(`Card ${this.cardIdx + 1} of ${cards.length} — Deck: ${c.deck} (${this.cardFlipped ? "Back / Answer" : "Front / Prompt"})`);
+    const face = this.cardFlipped ? c.back : c.front;
+    this.cardFaceLbl.set_text(face);
+    this.activeReadText = face;
+  }
+
+  nextFlashcard() {
+    const cards = this.deckCards();
+    if (this.cardIdx + 1 >= cards.length) {
+      if (this.cardDeck === "All") {
+        for (const c of NS.FLASHCARDS) this.data.completedDecks[c.deck] = true;
+      } else {
+        this.data.completedDecks[this.cardDeck] = true;
+      }
+      this.cardIdx = 0;
+      this.cardFlipped = false;
+      this.save();
+      this.refreshProgressHeader();
+      this.refreshFlashcard();
+      this.announce(`Congratulations! Completed the ${this.cardDeck} flashcard deck!`, "task_complete");
+    } else {
+      this.cardIdx++;
+      this.cardFlipped = false;
+      this.audio.play("correct");
+      this.refreshFlashcard();
+    }
+  }
+
+  // ---- Tab 5: IT Exam ----
+  buildExamTab() {
+    const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 10, margin: 12 });
+    const top = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    top.pack_start(this.mkBtn("Full 30-Question IT Pro Exam", () => this.startITExam("Full 30-Question IT Exam", NS.IT_QUESTIONS.slice()), null), false, false, 0);
+    top.pack_start(this.mkBtn("Quick 10-Question IT Drill", () => this.startITExam("Quick 10-Question IT Drill", NS.IT_QUESTIONS.slice(0, 10)), null), false, false, 0);
+    box.pack_start(top, false, false, 0);
+
+    this.examPromptLbl = new Gtk.Label({ label: "Choose Full 30-Question IT Pro Exam or Quick 10-Question IT Drill above.", xalign: 0, wrap: true });
+    this.examPromptLbl.get_style_context().add_class("title");
+    box.pack_start(this.examPromptLbl, false, false, 0);
+
+    this.examBtns = [0, 1, 2, 3].map(i => this.mkBtn("Choice " + (i + 1), () => this.answerITExam(i), "Press " + (i + 1)));
+    for (const b of this.examBtns) { b.set_sensitive(false); box.pack_start(b, false, false, 0); }
+
+    this.examFeedbackLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    box.pack_start(this.examFeedbackLbl, false, false, 0);
+    this.btnExamNext = this.mkBtn("Next IT Question", () => this.nextITExam(), null);
+    this.btnExamNext.set_sensitive(false);
+    box.pack_start(this.btnExamNext, false, false, 0);
+    return box;
+  }
+
+  startITExam(label, qs) {
+    this.examState = { label, qs, idx: 0, right: 0, answered: false };
+    this.renderITExamQ();
+  }
+
+  renderITExamQ() {
+    const es = this.examState;
+    if (es.idx >= es.qs.length) {
+      const pct = Math.round((es.right / es.qs.length) * 100);
+      if (pct > (this.data.itBestScore || 0)) this.data.itBestScore = pct;
+      this.save();
+      this.refreshProgressHeader();
+      const passed = pct >= 75;
+      this.examPromptLbl.set_text(`${es.label} Finished: ${es.right}/${es.qs.length} (${pct}%)`);
+      this.examFeedbackLbl.set_text(passed ? "Congratulations! Strong IT score!" : "Keep studying the modules and Command Lab, then try again.");
+      for (const b of this.examBtns) b.set_sensitive(false);
+      this.btnExamNext.set_sensitive(false);
+      this.announce(`IT Exam score: ${pct} percent.`, passed ? "course_complete" : "wrong");
+      return;
+    }
+    const q = es.qs[es.idx];
+    this.examPromptLbl.set_text(`[${q.topic} • ${q.difficulty}] Question ${es.idx + 1}/${es.qs.length}: ${q.q}`);
+    this.examFeedbackLbl.set_text("Press 1 to 4 or click an answer.");
+    this.btnExamNext.set_sensitive(false);
+    q.choices.forEach((c, i) => {
+      this.examBtns[i].set_label(`${i + 1}. ${c}`);
+      this.examBtns[i].set_sensitive(true);
+      accName(this.examBtns[i], `${i + 1}, ${c}`, null);
+    });
+    this.activeReadText = q.q + ". " + q.choices.map((c, i) => (i + 1) + ", " + c).join(". ");
+  }
+
+  answerITExam(choiceIdx) {
+    const es = this.examState;
+    if (!es || es.answered || es.idx >= es.qs.length) return;
+    es.answered = true;
+    const q = es.qs[es.idx];
+    const ok = choiceIdx === q.answer;
+    if (ok) es.right++;
+    for (const b of this.examBtns) b.set_sensitive(false);
+    this.btnExamNext.set_sensitive(true);
+    const msg = (ok ? "Correct! " : `Wrong. Correct answer is ${q.answer + 1}: ${q.choices[q.answer]}. `) + q.explain;
+    this.examFeedbackLbl.set_text(msg);
+    this.announce(msg, ok ? "correct" : "wrong");
+  }
+
+  nextITExam() {
+    if (!this.examState) return;
+    this.examState.idx++;
+    this.examState.answered = false;
+    this.renderITExamQ();
+  }
+
+  // ---- Tab 6: Progress ----
+  buildProgressTab() {
+    const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 10, margin: 14 });
+    this.progSummaryLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    this.progSummaryLbl.get_style_context().add_class("title");
+    box.pack_start(this.progSummaryLbl, false, false, 0);
+    this.progDetailLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    box.pack_start(this.progDetailLbl, false, false, 0);
+    box.pack_start(this.mkBtn("Play Congratulatory Fanfare", () => this.announce("Playing course victory fanfare!", "course_complete"), null), false, false, 0);
+    return box;
+  }
+
+  refreshProgressTab() {
+    const p = NS.computeProgress(this.data);
+    this.progSummaryLbl.set_text(`Overall Completion: ${p.percent}% (${p.certificateUnlocked ? "Certificate Unlocked!" : "In Progress"})`);
+    this.progDetailLbl.set_text(
+      `Lectures completed: ${p.completedLectures} of ${p.totalLectures}\n` +
+      `Module quizzes passed (70%+): ${p.passedModules} of ${p.totalModules}\n` +
+      `Command Lab tasks completed: ${p.completedLabs} of ${p.totalLabs}\n` +
+      `Flashcard decks completed: ${p.completedDecks} of ${p.totalDecks}\n` +
+      `Best IT Practice Exam score: ${p.itBestScore}%`
+    );
+  }
+
+  // ---- Tab 7: Settings ----
+  buildSettingsTab() {
+    const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 10, margin: 14 });
+    const chkSounds = new Gtk.CheckButton({ label: "Enable Congratulatory & Quiz Sounds", active: !!this.settings.sounds });
+    chkSounds.connect("toggled", () => { this.settings.sounds = chkSounds.get_active(); this.save(); });
+    box.pack_start(chkSounds, false, false, 0);
+
+    const chkSpeech = new Gtk.CheckButton({ label: "Enable Built-In Read Aloud Speech", active: !!this.settings.speech });
+    chkSpeech.connect("toggled", () => { this.settings.speech = chkSpeech.get_active(); this.save(); });
+    box.pack_start(chkSpeech, false, false, 0);
+
+    const chkMenus = new Gtk.CheckButton({ label: "Speak Focused Controls Automatically (off automatically when Linda runs)", active: !!this.settings.speakMenus });
+    chkMenus.connect("toggled", () => { this.settings.speakMenus = chkMenus.get_active(); this.save(); });
+    box.pack_start(chkMenus, false, false, 0);
+
+    box.pack_start(this.mkBtn("Test Congratulatory Sound", () => this.announce("Congratulations!", "module_complete"), null), false, false, 0);
+    return box;
+  }
+
+  quit() {
+    this.audio.stopAll();
+    this.speaker.close();
+    this.win.destroy();
+  }
+}
+
+const app = new Gtk.Application({ application_id: APP_ID });
+app.connect("activate", () => new AcademyWin(app));
+app.run(ARGV);

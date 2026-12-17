@@ -1,0 +1,1260 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Main application logic for Sona Computer Academy (Android TalkBack, Windows Electron, & Web).
+(function () {
+  "use strict";
+
+  var STORAGE_KEY = "sona_computer_academy_v1";
+  var DEFAULT_STATE = {
+    view: "home",
+    moduleId: "os-basics",
+    lectureIndex: 0,
+    levelFilter: "all",
+    platformFilter: "all",
+    courseQuery: "",
+    toolTab: "translator",
+    translatorCat: "all",
+    translatorQuery: "",
+    labIndex: 0,
+    deckName: "All",
+    cardIndex: 0,
+    cardFlipped: false,
+    learnerName: "Josh",
+    completedLectures: {},
+    quizScores: {},
+    completedLabs: {},
+    practicedTranslator: {},
+    completedDecks: {},
+    itBestScore: 0,
+    settings: {
+      theme: "light",
+      size: "normal",
+      sounds: true,
+      volume: 85,
+      autoSpeak: false,
+      rate: 1.0
+    }
+  };
+
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      var parsed = JSON.parse(raw);
+      var out = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      Object.keys(out).forEach(function (k) {
+        if (k === "settings" && parsed.settings) {
+          out.settings = Object.assign({}, out.settings, parsed.settings);
+        } else if (parsed[k] !== undefined) {
+          out[k] = parsed[k];
+        }
+      });
+      return out;
+    } catch (e) {
+      return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    }
+  }
+
+  var state = loadState();
+  var session = {
+    mode: null, // null | "module-quiz" | "it-exam"
+    moduleSubView: "list", // "list" | "detail" | "quiz"
+    questions: [],
+    qIndex: 0,
+    correctCount: 0,
+    answered: false,
+    lastResult: null,
+    examLabel: ""
+  };
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) { /* ignore storage quota issues */ }
+  }
+
+  // ---- Screen reader & Speech ----
+  function screenReaderActive() {
+    try {
+      if (window.AppNative && typeof window.AppNative.isScreenReaderOn === "function") {
+        return !!window.AppNative.isScreenReaderOn();
+      }
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+
+  function announce(msg, tone) {
+    var sr = document.getElementById("sr-live");
+    if (sr) {
+      sr.textContent = "";
+      setTimeout(function () { sr.textContent = msg; }, 30);
+    }
+    var banner = document.getElementById("banner");
+    if (banner) {
+      banner.textContent = msg;
+      banner.className = "banner " + (tone || "");
+    }
+    try {
+      if (window.AppNative && typeof window.AppNative.announce === "function" && screenReaderActive()) {
+        window.AppNative.announce(msg);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function speakText(text) {
+    stopSpeech();
+    if (!text) return;
+    var rate = state.settings.rate || 1.0;
+    try {
+      if (window.AppNative && typeof window.AppNative.speak === "function") {
+        window.AppNative.speak(String(text), rate, true);
+        return;
+      }
+    } catch (e) { /* fallback */ }
+    if (window.speechSynthesis && typeof window.SpeechSynthesisUtterance === "function") {
+      try {
+        var u = new SpeechSynthesisUtterance(String(text));
+        u.rate = rate;
+        window.speechSynthesis.speak(u);
+      } catch (e) { /* ignore */ }
+    }
+  }
+
+  function stopSpeech() {
+    try {
+      if (window.AppNative && typeof window.AppNative.stop === "function") {
+        window.AppNative.stop();
+      }
+    } catch (e) { /* ignore */ }
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (e) { /* ignore */ }
+  }
+
+  // ---- WebAudio Sound Effects ----
+  var audioCtx = null;
+  var audioBuffers = {};
+
+  function ensureAudio() {
+    if (!state.settings.sounds) return null;
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(function () {});
+    }
+    return audioCtx;
+  }
+
+  function playSound(name) {
+    if (!state.settings.sounds) return;
+    var ctx = ensureAudio();
+    if (!ctx || typeof makeSound !== "function") return;
+    try {
+      var buf = audioBuffers[name];
+      if (!buf) {
+        var samples = makeSound(name);
+        if (!samples) return;
+        buf = ctx.createBuffer(1, samples.length, SOUND_RATE);
+        buf.getChannelData(0).set(samples);
+        audioBuffers[name] = buf;
+      }
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      var gain = ctx.createGain();
+      gain.gain.value = Math.max(0, Math.min(1, (state.settings.volume || 85) / 100));
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start();
+    } catch (e) { /* ignore audio errors */ }
+  }
+
+  // ---- Theme & Progress UI Sync ----
+  function applyAppearance() {
+    var html = document.documentElement;
+    html.setAttribute("data-theme", state.settings.theme || "light");
+    html.setAttribute("data-size", state.settings.size || "normal");
+    var qc = document.getElementById("btn-quick-contrast");
+    if (qc) qc.setAttribute("aria-pressed", state.settings.theme === "contrast" ? "true" : "false");
+    var ql = document.getElementById("btn-quick-large");
+    if (ql) ql.setAttribute("aria-pressed", state.settings.size !== "normal" ? "true" : "false");
+  }
+
+  function updateProgressHeader() {
+    var p = computeProgress(state);
+    var txt = document.getElementById("hdr-progress-text");
+    if (txt) {
+      txt.textContent = "Overall Progress: " + p.percent + "% (" + p.passedModules + "/" + p.totalModules + " modules, " + p.completedLectures + "/" + p.totalLectures + " lectures, " + p.completedLabs + "/" + p.totalLabs + " labs)";
+    }
+    var fill = document.getElementById("hdr-progress-fill");
+    if (fill) fill.style.width = p.percent + "%";
+    var bar = document.getElementById("hdr-progressbar");
+    if (bar) bar.setAttribute("aria-valuenow", String(p.percent));
+    var badge = document.getElementById("hdr-cert-badge");
+    if (badge) {
+      badge.textContent = p.certificateUnlocked ? "Certificate Earned" : "In Progress";
+      badge.className = p.certificateUnlocked ? "badge done" : "badge";
+    }
+  }
+
+  // ---- DOM Helper ----
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        if (k === "class") node.className = attrs[k];
+        else if (k === "text") node.textContent = attrs[k];
+        else if (k === "html") node.innerHTML = attrs[k];
+        else if (k.indexOf("on") === 0 && typeof attrs[k] === "function") {
+          node.addEventListener(k.slice(2).toLowerCase(), attrs[k]);
+        } else {
+          node.setAttribute(k, attrs[k]);
+        }
+      });
+    }
+    if (children) {
+      (Array.isArray(children) ? children : [children]).forEach(function (ch) {
+        if (ch == null) return;
+        node.appendChild(typeof ch === "string" ? document.createTextNode(ch) : ch);
+      });
+    }
+    return node;
+  }
+
+  function switchView(viewName) {
+    state.view = viewName;
+    if (viewName !== "courses") session.moduleSubView = "list";
+    saveState();
+    playSound("nav");
+    render();
+    var main = document.getElementById("main");
+    if (main) main.focus();
+  }
+
+  function findNextIncompleteLecture() {
+    for (var i = 0; i < MODULES.length; i++) {
+      var m = MODULES[i];
+      for (var j = 0; j < m.lectures.length; j++) {
+        if (!state.completedLectures[m.lectures[j].id]) {
+          return { module: m, lectureIndex: j };
+        }
+      }
+    }
+    return { module: MODULES[0], lectureIndex: 0 };
+  }
+
+  // ---- View Renderers ----
+  function renderHome(main) {
+    var p = computeProgress(state);
+    var next = findNextIncompleteLecture();
+
+    main.appendChild(el("section", { class: "card" }, [
+      el("h2", { text: "Welcome to Sona Computer Academy" }),
+      el("p", { text: "Learn computers from basic foundations to advanced IT administration across Windows, Linux, and Sona OS. Built for blind screen-reader users and sighted learners alike, with full lectures, hands-on tools, IT exam prep, and celebratory sounds." }),
+      el("div", { class: "btn-row" }, [
+        el("button", {
+          type: "button",
+          class: "btn-primary",
+          text: "Continue Next Lecture: " + next.module.title,
+          onClick: function () {
+            state.moduleId = next.module.id;
+            state.lectureIndex = next.lectureIndex;
+            session.moduleSubView = "detail";
+            switchView("courses");
+          }
+        }),
+        el("button", { type: "button", class: "btn-secondary", text: "Open Windows to Linux/Sona Translator", onClick: function () { state.toolTab = "translator"; switchView("tools"); } }),
+        el("button", { type: "button", class: "btn-secondary", text: "Open Command Lab", onClick: function () { state.toolTab = "lab"; switchView("tools"); } }),
+        el("button", { type: "button", class: "btn-secondary", text: "Take IT Practice Exam", onClick: function () { switchView("exam"); } })
+      ])
+    ]));
+
+    var levelGrid = el("div", { class: "grid" });
+    LEVELS.forEach(function (lvl) {
+      var mods = MODULES.filter(function (m) { return m.level === lvl.id; });
+      var passed = mods.filter(function (m) { return (state.quizScores[m.id] || 0) >= 70; }).length;
+      levelGrid.appendChild(el("section", { class: "card" }, [
+        el("span", { class: passed === mods.length ? "badge done" : "badge", text: passed + "/" + mods.length + " Passed" }),
+        el("h3", { text: lvl.name }),
+        el("p", { text: lvl.summary }),
+        el("button", {
+          type: "button",
+          class: "btn-secondary",
+          text: "Browse " + lvl.name,
+          onClick: function () {
+            state.levelFilter = lvl.id;
+            session.moduleSubView = "list";
+            switchView("courses");
+          }
+        })
+      ]));
+    });
+    main.appendChild(levelGrid);
+
+    main.appendChild(el("section", { class: "card" }, [
+      el("h3", { text: "Your Course Summary" }),
+      el("p", { text: "Completed " + p.completedLectures + " of " + p.totalLectures + " lectures, " + p.completedLabs + " of " + p.totalLabs + " command lab challenges, " + p.passedModules + " of " + p.totalModules + " module quizzes, and best IT Exam score: " + p.itBestScore + "%." })
+    ]));
+  }
+
+  function renderCourses(main) {
+    if (session.moduleSubView === "quiz" && session.questions.length > 0) {
+      renderQuizSession(main, "module-quiz");
+      return;
+    }
+    if (session.moduleSubView === "detail") {
+      renderModuleDetail(main);
+      return;
+    }
+
+    main.appendChild(el("section", { class: "card" }, [
+      el("h2", { text: "Course Modules (12 Modules, 36 Lectures)" }),
+      el("p", { text: "Filter by difficulty or operating system, then open any module to read lectures and take the quiz." }),
+      (function () {
+        var bar = el("div", { class: "filter-bar" });
+        var lvlSel = el("select", { "aria-label": "Filter by level" }, [
+          el("option", { value: "all", text: "All Levels" })
+        ].concat(LEVELS.map(function (l) {
+          return el("option", { value: l.id, text: l.name });
+        })));
+        lvlSel.value = state.levelFilter;
+        lvlSel.addEventListener("change", function () {
+          state.levelFilter = lvlSel.value;
+          saveState();
+          render();
+        });
+
+        var platSel = el("select", { "aria-label": "Filter by platform" }, [
+          el("option", { value: "all", text: "All Platforms" }),
+          el("option", { value: "Windows", text: "Windows" }),
+          el("option", { value: "Linux / Sona", text: "Linux & Sona OS" }),
+          el("option", { value: "Cross-Platform", text: "Cross-Platform" })
+        ]);
+        platSel.value = state.platformFilter;
+        platSel.addEventListener("change", function () {
+          state.platformFilter = platSel.value;
+          saveState();
+          render();
+        });
+
+        var search = el("input", {
+          type: "search",
+          placeholder: "Search lectures or topics...",
+          "aria-label": "Search modules",
+          value: state.courseQuery
+        });
+        search.addEventListener("input", function () {
+          state.courseQuery = search.value;
+          saveState();
+          renderModuleCardsOnly();
+        });
+
+        bar.appendChild(lvlSel);
+        bar.appendChild(platSel);
+        bar.appendChild(search);
+        return bar;
+      })()
+    ]));
+
+    var listWrap = el("div", { id: "module-cards-wrap", class: "grid" });
+    main.appendChild(listWrap);
+    renderModuleCardsOnly();
+  }
+
+  function renderModuleCardsOnly() {
+    var wrap = document.getElementById("module-cards-wrap");
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    var q = (state.courseQuery || "").trim().toLowerCase();
+    var filtered = MODULES.filter(function (m) {
+      if (state.levelFilter !== "all" && m.level !== state.levelFilter) return false;
+      if (state.platformFilter !== "all" && m.platform.indexOf(state.platformFilter) === -1) return false;
+      if (q) {
+        var hay = (m.title + " " + m.summary + " " + m.lectures.map(function (l) { return l.title; }).join(" ")).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      wrap.appendChild(el("div", { class: "card" }, [
+        el("p", { text: "No modules match your filter. Clear search or pick All Levels." })
+      ]));
+      return;
+    }
+
+    filtered.forEach(function (m) {
+      var doneCount = m.lectures.filter(function (l) { return !!state.completedLectures[l.id]; }).length;
+      var best = state.quizScores[m.id];
+      var statusText = typeof best === "number" ? "Quiz Best: " + best + "%" : "Quiz Not Taken";
+      wrap.appendChild(el("article", { class: "card" }, [
+        el("div", { class: "btn-row", style: "margin-top:0;margin-bottom:8px;" }, [
+          el("span", { class: "badge", text: "Module " + m.number + " (" + m.platform + ")" }),
+          el("span", { class: (typeof best === "number" && best >= 70) ? "badge done" : "badge", text: statusText })
+        ]),
+        el("h3", { text: m.title }),
+        el("p", { text: m.summary }),
+        el("p", { text: "Lectures done: " + doneCount + " of " + m.lectures.length }),
+        el("div", { class: "btn-row" }, [
+          el("button", {
+            type: "button",
+            class: "btn-primary",
+            text: "Open Module " + m.number,
+            onClick: function () {
+              state.moduleId = m.id;
+              state.lectureIndex = 0;
+              session.moduleSubView = "detail";
+              saveState();
+              playSound("nav");
+              render();
+              document.getElementById("main").focus();
+            }
+          }),
+          el("button", {
+            type: "button",
+            class: "btn-secondary",
+            text: "Take Quiz",
+            onClick: function () {
+              startModuleQuiz(m);
+            }
+          })
+        ])
+      ]));
+    });
+  }
+
+  function renderModuleDetail(main) {
+    var mod = getModule(state.moduleId) || MODULES[0];
+    var idx = Math.max(0, Math.min(mod.lectures.length - 1, state.lectureIndex || 0));
+    var lec = mod.lectures[idx];
+    var isDone = !!state.completedLectures[lec.id];
+
+    main.appendChild(el("div", { class: "btn-row", style: "margin-bottom:14px;" }, [
+      el("button", {
+        type: "button",
+        class: "btn-secondary",
+        text: "Back to All Modules",
+        onClick: function () {
+          session.moduleSubView = "list";
+          playSound("nav");
+          render();
+        }
+      }),
+      el("button", {
+        type: "button",
+        class: "btn-primary",
+        text: "Start Module Quiz (" + mod.quiz.length + " Questions)",
+        onClick: function () { startModuleQuiz(mod); }
+      })
+    ]));
+
+    var lectureTabs = el("div", { class: "btn-row", style: "margin-bottom:14px;" });
+    mod.lectures.forEach(function (l, i) {
+      var done = !!state.completedLectures[l.id];
+      lectureTabs.appendChild(el("button", {
+        type: "button",
+        class: i === idx ? "btn-primary" : (done ? "btn-success" : "btn-secondary"),
+        text: "Lecture " + (i + 1) + (done ? " (Done)" : ""),
+        onClick: function () {
+          state.lectureIndex = i;
+          saveState();
+          playSound("nav");
+          render();
+        }
+      }));
+    });
+    main.appendChild(lectureTabs);
+
+    var card = el("article", { class: "card" }, [
+      el("div", { class: "btn-row", style: "margin-top:0;margin-bottom:8px;" }, [
+        el("span", { class: "badge", text: "Module " + mod.number + " • " + mod.platform }),
+        el("span", { class: isDone ? "badge done" : "badge", text: isDone ? "Completed" : lec.duration })
+      ]),
+      el("h2", { text: lec.title }),
+      el("div", { class: "btn-row", style: "margin-bottom:14px;" }, [
+        el("button", {
+          type: "button",
+          class: "btn-secondary",
+          text: "Read Lecture Aloud",
+          onClick: function () {
+            speakText(lec.title + ". " + lec.body + " Key takeaways: " + lec.takeaways.join(" "));
+          }
+        }),
+        el("button", {
+          type: "button",
+          class: isDone ? "btn-success" : "btn-primary",
+          text: isDone ? "Lecture Completed (Replay Chime)" : "Mark Lecture Complete",
+          onClick: function () {
+            var already = !!state.completedLectures[lec.id];
+            state.completedLectures[lec.id] = true;
+            saveState();
+            updateProgressHeader();
+            var prog = computeProgress(state);
+            if (!already && prog.percent === 100) {
+              playSound("course_complete");
+              announce("Congratulations! You completed the lecture and finished 100% of Sona Computer Academy!", "success");
+            } else {
+              playSound("task_complete");
+              announce("Congratulations! Lecture \"" + lec.title + "\" marked complete. Overall progress is " + prog.percent + "%.", "success");
+            }
+            render();
+          }
+        })
+      ])
+    ]);
+
+    var bodyDiv = el("div", { class: "lecture-body" });
+    lec.body.split(/\n\n+/).forEach(function (para) {
+      bodyDiv.appendChild(el("p", { text: para }));
+    });
+    card.appendChild(bodyDiv);
+
+    card.appendChild(el("h3", { text: "Key Takeaways" }));
+    var ul = el("ul");
+    lec.takeaways.forEach(function (tk) {
+      ul.appendChild(el("li", { text: tk }));
+    });
+    card.appendChild(ul);
+
+    if (lec.commands && lec.commands.length) {
+      card.appendChild(el("h3", { text: "Windows, Linux, and Sona Commands" }));
+      lec.commands.forEach(function (cmd) {
+        var box = el("div", { class: "code-box" }, [
+          el("div", { html: "<strong>" + escapeHtml(cmd.label) + "</strong>" }),
+          el("div", { text: "Windows: " + cmd.windows }),
+          el("div", { text: "Linux: " + cmd.linux }),
+          el("div", { text: "Sona OS: " + cmd.sona })
+        ]);
+        card.appendChild(box);
+      });
+    }
+
+    var navFoot = el("div", { class: "btn-row" });
+    if (idx > 0) {
+      navFoot.appendChild(el("button", {
+        type: "button",
+        class: "btn-secondary",
+        text: "Previous Lecture",
+        onClick: function () { state.lectureIndex = idx - 1; saveState(); render(); }
+      }));
+    }
+    if (idx < mod.lectures.length - 1) {
+      navFoot.appendChild(el("button", {
+        type: "button",
+        class: "btn-primary",
+        text: "Next Lecture",
+        onClick: function () { state.lectureIndex = idx + 1; saveState(); playSound("nav"); render(); }
+      }));
+    } else {
+      navFoot.appendChild(el("button", {
+        type: "button",
+        class: "btn-primary",
+        text: "Take Module " + mod.number + " Quiz",
+        onClick: function () { startModuleQuiz(mod); }
+      }));
+    }
+    card.appendChild(navFoot);
+    main.appendChild(card);
+  }
+
+  function startModuleQuiz(mod) {
+    session.mode = "module-quiz";
+    session.moduleSubView = "quiz";
+    session.questions = mod.quiz.slice();
+    session.qIndex = 0;
+    session.correctCount = 0;
+    session.answered = false;
+    session.lastResult = null;
+    session.examLabel = "Module " + mod.number + " Quiz: " + mod.title;
+    state.moduleId = mod.id;
+    state.view = "courses";
+    saveState();
+    playSound("nav");
+    render();
+    document.getElementById("main").focus();
+  }
+
+  function startITExam(modeLabel, questions) {
+    session.mode = "it-exam";
+    session.questions = questions;
+    session.qIndex = 0;
+    session.correctCount = 0;
+    session.answered = false;
+    session.lastResult = null;
+    session.examLabel = modeLabel;
+    state.view = "exam";
+    saveState();
+    playSound("nav");
+    render();
+    document.getElementById("main").focus();
+  }
+
+  function renderQuizSession(main, mode) {
+    var total = session.questions.length;
+    if (session.qIndex >= total) {
+      var pct = Math.round((session.correctCount / total) * 100);
+      var passThreshold = mode === "module-quiz" ? 70 : 75;
+      var passed = pct >= passThreshold;
+      if (mode === "module-quiz") {
+        var prev = state.quizScores[state.moduleId] || 0;
+        if (pct > prev) state.quizScores[state.moduleId] = pct;
+      } else {
+        if (pct > (state.itBestScore || 0)) state.itBestScore = pct;
+      }
+      saveState();
+      updateProgressHeader();
+      var prog = computeProgress(state);
+
+      if (passed) {
+        if (prog.passedModules === prog.totalModules || (mode === "it-exam" && prog.certificateUnlocked && pct >= 80)) {
+          playSound("course_complete");
+          announce("Congratulations! You passed with " + pct + "% and earned course completion honors!", "success");
+        } else {
+          playSound("module_complete");
+          announce("Congratulations! You passed " + session.examLabel + " with " + pct + "%!", "success");
+        }
+      } else {
+        playSound("wrong");
+        announce("You scored " + pct + "% (" + session.correctCount + " of " + total + "). Review and try again for " + passThreshold + "% or higher.", "warn");
+      }
+
+      main.appendChild(el("section", { class: "card" }, [
+        el("span", { class: passed ? "badge done" : "badge", text: passed ? "Passed!" : "Keep Practicing" }),
+        el("h2", { text: session.examLabel + " Complete" }),
+        el("p", { text: "Score: " + session.correctCount + " out of " + total + " (" + pct + "%)." }),
+        el("p", { text: passed ? "Great work! Your progress has been saved." : "Review the lectures or flashcards and retake this quiz anytime." }),
+        el("div", { class: "btn-row" }, [
+          el("button", {
+            type: "button",
+            class: "btn-primary",
+            text: "Retake",
+            onClick: function () {
+              session.qIndex = 0;
+              session.correctCount = 0;
+              session.answered = false;
+              session.lastResult = null;
+              render();
+            }
+          }),
+          el("button", {
+            type: "button",
+            class: "btn-secondary",
+            text: mode === "module-quiz" ? "Back to Module" : "Back to IT Exam Menu",
+            onClick: function () {
+              session.mode = null;
+              session.moduleSubView = mode === "module-quiz" ? "detail" : "list";
+              render();
+            }
+          })
+        ])
+      ]));
+      return;
+    }
+
+    var q = session.questions[session.qIndex];
+    var card = el("section", { class: "card" }, [
+      el("span", { class: "badge", text: session.examLabel + " • Question " + (session.qIndex + 1) + " of " + total }),
+      el("h2", { text: q.q }),
+      el("div", { class: "btn-row", style: "margin-bottom:8px;" }, [
+        el("button", {
+          type: "button",
+          class: "btn-secondary",
+          text: "Read Question Aloud",
+          onClick: function () {
+            speakText("Question " + (session.qIndex + 1) + ": " + q.q + ". Choices: " + q.choices.map(function (c, idx) { return (idx + 1) + ", " + c; }).join(". "));
+          }
+        })
+      ])
+    ]);
+
+    var list = el("div", { class: "choice-list" });
+    q.choices.forEach(function (choice, i) {
+      var cls = "choice-btn";
+      if (session.answered) {
+        if (i === q.answer) cls += " btn-success";
+        else if (session.lastResult && session.lastResult.chosen === i) cls += " btn-secondary";
+      }
+      var btn = el("button", {
+        type: "button",
+        class: cls,
+        text: (i + 1) + ". " + choice,
+        onClick: function () {
+          if (session.answered) return;
+          session.answered = true;
+          var ok = i === q.answer;
+          if (ok) {
+            session.correctCount++;
+            playSound("correct");
+            announce("Correct! " + q.explain, "success");
+          } else {
+            playSound("wrong");
+            announce("Not quite. The right answer is " + (q.answer + 1) + ": " + q.choices[q.answer] + ". " + q.explain, "error");
+          }
+          session.lastResult = { chosen: i, ok: ok };
+          render();
+        }
+      });
+      if (session.answered) btn.disabled = true;
+      list.appendChild(btn);
+    });
+    card.appendChild(list);
+
+    if (session.answered) {
+      card.appendChild(el("div", { class: session.lastResult.ok ? "banner success" : "banner warn" }, [
+        document.createTextNode((session.lastResult.ok ? "Correct! " : "Correct answer: " + q.choices[q.answer] + ". ") + q.explain)
+      ]));
+      card.appendChild(el("div", { class: "btn-row" }, [
+        el("button", {
+          type: "button",
+          class: "btn-primary",
+          text: session.qIndex + 1 < total ? "Next Question" : "Finish & See Score",
+          onClick: function () {
+            session.qIndex++;
+            session.answered = false;
+            session.lastResult = null;
+            render();
+          }
+        })
+      ]));
+    }
+
+    main.appendChild(card);
+  }
+
+  function renderTools(main) {
+    var tabs = el("div", { class: "btn-row", style: "margin-bottom:14px;" }, [
+      el("button", { type: "button", class: state.toolTab === "translator" ? "btn-primary" : "btn-secondary", text: "Windows to Linux & Sona Translator", onClick: function () { state.toolTab = "translator"; saveState(); playSound("nav"); render(); } }),
+      el("button", { type: "button", class: state.toolTab === "lab" ? "btn-primary" : "btn-secondary", text: "Command Lab (" + LAB_TASKS.length + " Tasks)", onClick: function () { state.toolTab = "lab"; saveState(); playSound("nav"); render(); } }),
+      el("button", { type: "button", class: state.toolTab === "cards" ? "btn-primary" : "btn-secondary", text: "Study Flashcards (" + FLASHCARDS.length + ")", onClick: function () { state.toolTab = "cards"; saveState(); playSound("nav"); render(); } })
+    ]);
+    main.appendChild(tabs);
+
+    if (state.toolTab === "translator") renderTranslatorTool(main);
+    else if (state.toolTab === "lab") renderLabTool(main);
+    else renderFlashcardsTool(main);
+  }
+
+  function renderTranslatorTool(main) {
+    var cats = ["all"];
+    TRANSLATOR_ITEMS.forEach(function (it) {
+      if (cats.indexOf(it.category) === -1) cats.push(it.category);
+    });
+
+    main.appendChild(el("section", { class: "card" }, [
+      el("h2", { text: "Windows to Linux & Sona Side-by-Side Translator" }),
+      el("p", { text: "Find how any Windows workflow maps to standard Linux and Sona OS." }),
+      (function () {
+        var bar = el("div", { class: "filter-bar" });
+        var sel = el("select", { "aria-label": "Filter translator category" }, cats.map(function (c) {
+          return el("option", { value: c, text: c === "all" ? "All Categories" : c });
+        }));
+        sel.value = state.translatorCat;
+        sel.addEventListener("change", function () { state.translatorCat = sel.value; saveState(); render(); });
+        var inp = el("input", { type: "search", placeholder: "Search task or command (e.g., wifi, disk, speech)...", "aria-label": "Search translator", value: state.translatorQuery });
+        inp.addEventListener("input", function () { state.translatorQuery = inp.value; saveState(); renderTranslatorList(); });
+        bar.appendChild(sel);
+        bar.appendChild(inp);
+        return bar;
+      })()
+    ]));
+    main.appendChild(el("div", { id: "translator-list", class: "grid" }));
+    renderTranslatorList();
+  }
+
+  function renderTranslatorList() {
+    var wrap = document.getElementById("translator-list");
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    var q = (state.translatorQuery || "").trim().toLowerCase();
+    var items = TRANSLATOR_ITEMS.filter(function (it) {
+      if (state.translatorCat !== "all" && it.category !== state.translatorCat) return false;
+      if (q) {
+        var hay = (it.task + " " + it.windows + " " + it.linux + " " + it.sona + " " + it.tip).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+    items.forEach(function (it) {
+      var practiced = !!state.practicedTranslator[it.id];
+      wrap.appendChild(el("article", { class: "card" }, [
+        el("span", { class: practiced ? "badge done" : "badge", text: it.category }),
+        el("h3", { text: it.task }),
+        el("div", { class: "code-box" }, [
+          el("div", { text: "Windows: " + it.windows }),
+          el("div", { text: "Linux: " + it.linux }),
+          el("div", { text: "Sona OS: " + it.sona })
+        ]),
+        el("p", { text: "Tip: " + it.tip }),
+        el("button", {
+          type: "button",
+          class: practiced ? "btn-success" : "btn-secondary",
+          text: practiced ? "Practiced" : "Mark Practiced",
+          onClick: function () {
+            state.practicedTranslator[it.id] = true;
+            saveState();
+            playSound("task_complete");
+            announce("Marked \"" + it.task + "\" practiced!", "success");
+            renderTranslatorList();
+          }
+        })
+      ]));
+    });
+  }
+
+  function renderLabTool(main) {
+    var idx = Math.max(0, Math.min(LAB_TASKS.length - 1, state.labIndex || 0));
+    var task = LAB_TASKS[idx];
+    var done = !!state.completedLabs[task.id];
+
+    var picker = el("div", { class: "btn-row", style: "margin-bottom:14px;" });
+    LAB_TASKS.forEach(function (t, i) {
+      var d = !!state.completedLabs[t.id];
+      picker.appendChild(el("button", {
+        type: "button",
+        class: i === idx ? "btn-primary" : (d ? "btn-success" : "btn-secondary"),
+        text: (i + 1) + (d ? " Done" : ""),
+        "aria-label": "Lab " + (i + 1) + ": " + t.title + (d ? " completed" : ""),
+        onClick: function () { state.labIndex = i; saveState(); playSound("nav"); render(); }
+      }));
+    });
+    main.appendChild(picker);
+
+    var cmdInput = el("input", { type: "text", placeholder: "Type the exact command here...", "aria-label": "Command input" });
+    function completeLab(ok, msg) {
+      if (ok) {
+        state.completedLabs[task.id] = true;
+        saveState();
+        updateProgressHeader();
+        var prog = computeProgress(state);
+        if (prog.percent === 100) {
+          playSound("course_complete");
+          announce("Congratulations! Lab complete and you reached 100% course completion!", "success");
+        } else {
+          playSound("task_complete");
+          announce("Great job! Command accepted: " + task.explain, "success");
+        }
+        render();
+      } else {
+        playSound("wrong");
+        announce(msg || "Not quite. Try the hint or pick one of the command choices below.", "error");
+      }
+    }
+
+    var card = el("section", { class: "card" }, [
+      el("span", { class: done ? "badge done" : "badge", text: "Task " + (idx + 1) + " of " + LAB_TASKS.length + " • " + task.os + " (" + task.level + ")" }),
+      el("h2", { text: task.title }),
+      el("p", { text: task.scenario }),
+      cmdInput,
+      el("div", { class: "btn-row" }, [
+        el("button", {
+          type: "button",
+          class: "btn-primary",
+          text: "Check Typed Command",
+          onClick: function () {
+            completeLab(checkLabCommand(task, cmdInput.value));
+          }
+        }),
+        el("button", {
+          type: "button",
+          class: "btn-secondary",
+          text: "Show Hint",
+          onClick: function () {
+            announce("Hint: " + task.hint, "warn");
+          }
+        })
+      ]),
+      el("h3", { text: "Or Select the Right Command (Accessible Quick Pick)" })
+    ]);
+
+    var cl = el("div", { class: "choice-list" });
+    task.choices.forEach(function (ch, i) {
+      cl.appendChild(el("button", {
+        type: "button",
+        class: "choice-btn",
+        text: (i + 1) + ". " + ch,
+        onClick: function () {
+          completeLab(i === task.answer);
+        }
+      }));
+    });
+    card.appendChild(cl);
+    if (done) {
+      card.appendChild(el("div", { class: "banner success", text: "Completed: " + task.explain }));
+    }
+    main.appendChild(card);
+  }
+
+  function renderFlashcardsTool(main) {
+    var decks = ["All"];
+    FLASHCARDS.forEach(function (c) {
+      if (decks.indexOf(c.deck) === -1) decks.push(c.deck);
+    });
+    var cards = FLASHCARDS.filter(function (c) {
+      return state.deckName === "All" || c.deck === state.deckName;
+    });
+    var idx = Math.max(0, Math.min(cards.length - 1, state.cardIndex || 0));
+    var card = cards[idx];
+
+    var sel = el("select", { "aria-label": "Choose flashcard deck" }, decks.map(function (d) {
+      return el("option", { value: d, text: d === "All" ? "All Decks (" + FLASHCARDS.length + " cards)" : d });
+    }));
+    sel.value = state.deckName;
+    sel.addEventListener("change", function () {
+      state.deckName = sel.value;
+      state.cardIndex = 0;
+      state.cardFlipped = false;
+      saveState();
+      render();
+    });
+
+    main.appendChild(el("section", { class: "card" }, [
+      el("h2", { text: "Study Flashcards" }),
+      sel,
+      el("p", { text: "Card " + (idx + 1) + " of " + cards.length + " • Deck: " + card.deck }),
+      el("div", { class: "flashcard-face", tabindex: "0", "aria-label": (state.cardFlipped ? "Answer: " + card.back : "Question: " + card.front) }, [
+        document.createTextNode(state.cardFlipped ? card.back : card.front)
+      ]),
+      el("div", { class: "btn-row" }, [
+        el("button", {
+          type: "button",
+          class: "btn-primary",
+          text: state.cardFlipped ? "Show Front" : "Flip Card",
+          onClick: function () {
+            state.cardFlipped = !state.cardFlipped;
+            saveState();
+            playSound("nav");
+            render();
+          }
+        }),
+        el("button", {
+          type: "button",
+          class: "btn-secondary",
+          text: "Read Card Aloud",
+          onClick: function () {
+            speakText(state.cardFlipped ? card.back : card.front);
+          }
+        }),
+        el("button", {
+          type: "button",
+          class: "btn-secondary",
+          text: "Previous",
+          onClick: function () {
+            state.cardIndex = (idx - 1 + cards.length) % cards.length;
+            state.cardFlipped = false;
+            saveState();
+            render();
+          }
+        }),
+        el("button", {
+          type: "button",
+          class: "btn-success",
+          text: idx + 1 < cards.length ? "Got It — Next Card" : "Finish Deck!",
+          onClick: function () {
+            if (idx + 1 >= cards.length) {
+              if (state.deckName === "All") {
+                decks.slice(1).forEach(function (dn) { state.completedDecks[dn] = true; });
+              } else {
+                state.completedDecks[state.deckName] = true;
+              }
+              state.cardIndex = 0;
+              state.cardFlipped = false;
+              saveState();
+              updateProgressHeader();
+              playSound("task_complete");
+              announce("Congratulations! You completed the " + state.deckName + " flashcard deck!", "success");
+              render();
+            } else {
+              state.cardIndex = idx + 1;
+              state.cardFlipped = false;
+              saveState();
+              playSound("correct");
+              render();
+            }
+          }
+        })
+      ])
+    ]));
+  }
+
+  function renderExam(main) {
+    if (session.mode === "it-exam" && session.questions.length > 0) {
+      renderQuizSession(main, "it-exam");
+      return;
+    }
+    var topics = [];
+    IT_QUESTIONS.forEach(function (q) {
+      if (topics.indexOf(q.topic) === -1) topics.push(q.topic);
+    });
+
+    main.appendChild(el("section", { class: "card" }, [
+      el("h2", { text: "IT Certification & Support Practice Exam" }),
+      el("p", { text: "Test your knowledge across Hardware & UEFI, Windows IT Support, Linux & Sona Admin, Networking, and Security. Best IT Exam score: " + (state.itBestScore || 0) + "%." }),
+      el("div", { class: "btn-row" }, [
+        el("button", {
+          type: "button",
+          class: "btn-primary",
+          text: "Full 30-Question IT Pro Exam",
+          onClick: function () { startITExam("Full 30-Question IT Pro Exam", IT_QUESTIONS.slice()); }
+        }),
+        el("button", {
+          type: "button",
+          class: "btn-secondary",
+          text: "Quick 10-Question IT Drill",
+          onClick: function () {
+            var mix = [];
+            topics.forEach(function (t) {
+              var list = IT_QUESTIONS.filter(function (q) { return q.topic === t; });
+              mix.push(list[0], list[list.length - 1]);
+            });
+            startITExam("Quick 10-Question IT Drill", mix.slice(0, 10));
+          }
+        })
+      ])
+    ]));
+
+    var grid = el("div", { class: "grid" });
+    topics.forEach(function (t) {
+      var qs = IT_QUESTIONS.filter(function (q) { return q.topic === t; });
+      grid.appendChild(el("section", { class: "card" }, [
+        el("h3", { text: t }),
+        el("p", { text: qs.length + " IT questions from basic to IT Pro." }),
+        el("button", {
+          type: "button",
+          class: "btn-secondary",
+          text: "Practice " + t,
+          onClick: function () { startITExam("Topic Drill: " + t, qs); }
+        })
+      ]));
+    });
+    main.appendChild(grid);
+  }
+
+  function renderProgress(main) {
+    var p = computeProgress(state);
+    var nameInput = el("input", { type: "text", value: state.learnerName || "Josh", "aria-label": "Learner name for certificate" });
+    nameInput.addEventListener("input", function () {
+      state.learnerName = nameInput.value;
+      saveState();
+    });
+
+    main.appendChild(el("section", { class: "card" }, [
+      el("h2", { text: "Course Progress & Certificate" }),
+      el("p", { text: "Overall progress: " + p.percent + "% (" + p.doneTasks + " of " + p.totalTasks + " tasks complete)." }),
+      el("ul", {}, [
+        el("li", { text: "Lectures completed: " + p.completedLectures + " of " + p.totalLectures }),
+        el("li", { text: "Module quizzes passed (70%+): " + p.passedModules + " of " + p.totalModules }),
+        el("li", { text: "Command Lab challenges solved: " + p.completedLabs + " of " + p.totalLabs }),
+        el("li", { text: "Flashcard decks completed: " + p.completedDecks + " of " + p.totalDecks }),
+        el("li", { text: "Best IT Exam score: " + p.itBestScore + "%" })
+      ])
+    ]));
+
+    var certCard = el("section", { class: "card" }, [
+      el("span", { class: p.certificateUnlocked ? "badge done" : "badge", text: p.certificateUnlocked ? "Unlocked" : "Pass all 12 modules OR 80%+ progress + 80%+ IT Exam" }),
+      el("h3", { text: p.certificateUnlocked ? "Certificate of Completion — " + (state.learnerName || "Graduate") : "Certificate Locked" }),
+      el("p", { text: p.certificateUnlocked ? "Congratulations! " + (state.learnerName || "You") + " mastered Basic-to-Advanced Windows, Linux (Sona OS), and IT Administration in Sona Computer Academy." : "Keep finishing lectures, Command Lab exercises, and module quizzes to unlock your completion certificate." }),
+      el("label", { text: "Name on Certificate:" }),
+      nameInput,
+      el("div", { class: "btn-row" }, [
+        el("button", {
+          type: "button",
+          class: "btn-primary",
+          text: p.certificateUnlocked ? "Play Graduation Fanfare!" : "Test Fanfare Preview",
+          onClick: function () {
+            playSound("course_complete");
+            announce(p.certificateUnlocked ? "Congratulations graduate " + (state.learnerName || "") + "!" : "Keep going—you are at " + p.percent + "% progress!", "success");
+          }
+        })
+      ])
+    ]);
+    main.appendChild(certCard);
+  }
+
+  function renderSettings(main) {
+    var card = el("section", { class: "card" }, [
+      el("h2", { text: "Display, Audio & Accessibility Settings" }),
+      el("p", { text: "Tune colors, text size, congratulatory sound volume, and read-aloud speed for blind or sighted comfort." }),
+      el("h3", { text: "Color Theme" }),
+      el("div", { class: "btn-row" }, [
+        el("button", { type: "button", class: state.settings.theme === "light" ? "btn-primary" : "btn-secondary", text: "Light", onClick: function () { state.settings.theme = "light"; saveState(); applyAppearance(); render(); } }),
+        el("button", { type: "button", class: state.settings.theme === "dark" ? "btn-primary" : "btn-secondary", text: "Dark", onClick: function () { state.settings.theme = "dark"; saveState(); applyAppearance(); render(); } }),
+        el("button", { type: "button", class: state.settings.theme === "contrast" ? "btn-primary" : "btn-secondary", text: "High Contrast", onClick: function () { state.settings.theme = "contrast"; saveState(); applyAppearance(); render(); } })
+      ]),
+      el("h3", { text: "Text Size" }),
+      el("div", { class: "btn-row" }, [
+        el("button", { type: "button", class: state.settings.size === "normal" ? "btn-primary" : "btn-secondary", text: "Normal", onClick: function () { state.settings.size = "normal"; saveState(); applyAppearance(); render(); } }),
+        el("button", { type: "button", class: state.settings.size === "large" ? "btn-primary" : "btn-secondary", text: "Large", onClick: function () { state.settings.size = "large"; saveState(); applyAppearance(); render(); } }),
+        el("button", { type: "button", class: state.settings.size === "xlarge" ? "btn-primary" : "btn-secondary", text: "Extra Large", onClick: function () { state.settings.size = "xlarge"; saveState(); applyAppearance(); render(); } })
+      ]),
+      el("h3", { text: "Congratulatory Sound Effects" }),
+      el("div", { class: "btn-row" }, [
+        el("button", {
+          type: "button",
+          class: state.settings.sounds ? "btn-success" : "btn-secondary",
+          text: state.settings.sounds ? "Sounds: ON" : "Sounds: OFF",
+          onClick: function () {
+            state.settings.sounds = !state.settings.sounds;
+            saveState();
+            if (state.settings.sounds) playSound("task_complete");
+            render();
+          }
+        }),
+        el("button", {
+          type: "button",
+          class: "btn-primary",
+          text: "Test Congratulatory Sound",
+          onClick: function () {
+            playSound("module_complete");
+            announce("Playing congratulatory fanfare!", "success");
+          }
+        })
+      ]),
+      (function () {
+        var row = el("div", { class: "range-row" });
+        var lbl = el("label", { for: "vol-range", text: "Sound Volume (" + state.settings.volume + "%):" });
+        var rng = el("input", { id: "vol-range", type: "range", min: "10", max: "100", step: "5", value: String(state.settings.volume) });
+        rng.addEventListener("input", function () {
+          state.settings.volume = Number(rng.value);
+          lbl.textContent = "Sound Volume (" + state.settings.volume + "%):";
+          saveState();
+        });
+        row.appendChild(lbl);
+        row.appendChild(rng);
+        return row;
+      })(),
+      (function () {
+        var row = el("div", { class: "range-row" });
+        var lbl = el("label", { for: "rate-range", text: "Read Aloud Speed (" + state.settings.rate.toFixed(1) + "x):" });
+        var rng = el("input", { id: "rate-range", type: "range", min: "0.7", max: "1.8", step: "0.1", value: String(state.settings.rate) });
+        rng.addEventListener("input", function () {
+          state.settings.rate = Number(rng.value);
+          lbl.textContent = "Read Aloud Speed (" + state.settings.rate.toFixed(1) + "x):";
+          saveState();
+        });
+        row.appendChild(lbl);
+        row.appendChild(rng);
+        return row;
+      })(),
+      el("h3", { text: "Reset Progress" }),
+      el("button", {
+        type: "button",
+        class: "btn-secondary",
+        text: "Reset Saved Progress",
+        onClick: function () {
+          if (window.confirm("Reset all completed lectures, labs, flashcards, and quiz scores?")) {
+            localStorage.removeItem(STORAGE_KEY);
+            state = loadState();
+            applyAppearance();
+            updateProgressHeader();
+            render();
+            announce("All saved progress was reset.", "warn");
+          }
+        }
+      })
+    ]);
+    main.appendChild(card);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function render() {
+    applyAppearance();
+    updateProgressHeader();
+
+    var navBtns = document.querySelectorAll(".nav-btn");
+    for (var i = 0; i < navBtns.length; i++) {
+      var v = navBtns[i].getAttribute("data-view");
+      navBtns[i].setAttribute("aria-selected", v === state.view ? "true" : "false");
+    }
+
+    var main = document.getElementById("main");
+    if (!main) return;
+    main.innerHTML = "";
+
+    if (state.view === "home") renderHome(main);
+    else if (state.view === "courses") renderCourses(main);
+    else if (state.view === "tools") renderTools(main);
+    else if (state.view === "exam") renderExam(main);
+    else if (state.view === "progress") renderProgress(main);
+    else renderSettings(main);
+  }
+
+  // ---- Navigation & Header Event Wiring ----
+  function init() {
+    var navBtns = document.querySelectorAll(".nav-btn");
+    for (var i = 0; i < navBtns.length; i++) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          switchView(btn.getAttribute("data-view"));
+        });
+      })(navBtns[i]);
+    }
+
+    var qc = document.getElementById("btn-quick-contrast");
+    if (qc) {
+      qc.addEventListener("click", function () {
+        state.settings.theme = state.settings.theme === "contrast" ? "light" : "contrast";
+        saveState();
+        applyAppearance();
+        announce("Theme set to " + state.settings.theme + ".");
+      });
+    }
+
+    var ql = document.getElementById("btn-quick-large");
+    if (ql) {
+      ql.addEventListener("click", function () {
+        state.settings.size = state.settings.size === "normal" ? "large" : (state.settings.size === "large" ? "xlarge" : "normal");
+        saveState();
+        applyAppearance();
+        announce("Text size set to " + state.settings.size + ".");
+      });
+    }
+
+    var st = document.getElementById("btn-stop-speech");
+    if (st) {
+      st.addEventListener("click", function () {
+        stopSpeech();
+        announce("Speech stopped.");
+      });
+    }
+
+    render();
+  }
+
+  // Android Back button and Pause lifecycle hooks
+  window.appBack = function () {
+    stopSpeech();
+    if (session.mode === "module-quiz") {
+      session.mode = null;
+      session.moduleSubView = "detail";
+      render();
+      return true;
+    }
+    if (session.mode === "it-exam") {
+      session.mode = null;
+      render();
+      return true;
+    }
+    if (state.view === "courses" && session.moduleSubView === "detail") {
+      session.moduleSubView = "list";
+      render();
+      return true;
+    }
+    if (state.view !== "home") {
+      switchView("home");
+      return true;
+    }
+    return false;
+  };
+
+  window.appPause = function () {
+    stopSpeech();
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
