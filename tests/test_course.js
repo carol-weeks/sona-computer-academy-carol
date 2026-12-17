@@ -5,7 +5,7 @@ const course = require("../www/course_data.js");
 const sounds = require("../www/sounds.js");
 
 assert.strictEqual(course.LEVELS.length, 4, "Expected 4 difficulty levels");
-assert.strictEqual(course.MODULES.length, 12, "Expected 12 modules");
+assert.strictEqual(course.MODULES.length, 14, "Expected 14 modules");
 
 const levelSeen = new Set();
 const seenQuestionIds = new Set();
@@ -38,10 +38,10 @@ for (const mod of course.MODULES) {
 }
 
 assert.strictEqual(levelSeen.size, 4, "All 4 levels must be covered");
-assert.strictEqual(totalLectures, 36, "Expected 36 lectures total");
-assert.strictEqual(totalQuiz, 72, "Expected 72 module quiz questions");
+assert.strictEqual(totalLectures, 42, "Expected 42 lectures total");
+assert.strictEqual(totalQuiz, 84, "Expected 84 module quiz questions");
 
-assert.strictEqual(course.IT_QUESTIONS.length, 30, "Expected 30 IT questions");
+assert.strictEqual(course.IT_QUESTIONS.length, 36, "Expected 36 IT questions");
 for (const q of course.IT_QUESTIONS) {
   assert(!seenQuestionIds.has(q.id), `Duplicate IT question id ${q.id}`);
   seenQuestionIds.add(q.id);
@@ -86,4 +86,4 @@ for (const sname of sounds.SOUND_NAMES) {
   assert.strictEqual(String.fromCharCode(wav[8], wav[9], wav[10], wav[11]), "WAVE", `Sound ${sname} missing WAVE`);
 }
 
-console.log(`ALL COURSE TESTS PASSED: 12 modules, ${totalLectures} lectures, ${totalQuiz + course.IT_QUESTIONS.length} questions, ${course.TRANSLATOR_ITEMS.length} translator items, ${course.LAB_TASKS.length} lab tasks, ${course.FLASHCARDS.length} flashcards, ${sounds.SOUND_NAMES.length} sounds.`);
+console.log(`ALL COURSE TESTS PASSED: ${course.MODULES.length} modules, ${totalLectures} lectures, ${totalQuiz + course.IT_QUESTIONS.length} questions, ${course.TRANSLATOR_ITEMS.length} translator items, ${course.LAB_TASKS.length} lab tasks, ${course.FLASHCARDS.length} flashcards, ${sounds.SOUND_NAMES.length} sounds.`);
