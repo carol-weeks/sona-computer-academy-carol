@@ -155,7 +155,7 @@ button[aria-pressed="true"] {
   box-shadow: inset 0 0 0 2px var(--primary);
 }
 
-input[type="text"], input[type="search"], select {
+input[type="text"], input[type="search"], input[type="password"], select, textarea {
   width: 100%;
   padding: 10px 14px;
   border-radius: 10px;
@@ -390,4 +390,23 @@ input[type="text"], input[type="search"], select {
 
 .range-row input[type="range"] {
   flex: 1;
+}
+
+/* Sign In and Save */
+textarea {
+  font-family: monospace;
+  font-size: 0.85em;
+  min-height: 48px;
+  margin: 6px 0 10px;
+}
+
+.field-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+input[type="file"] {
+  min-height: 48px;
 }

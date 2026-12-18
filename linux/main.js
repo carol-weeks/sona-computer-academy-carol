@@ -16,7 +16,8 @@ try {
   Gst = null;
 }
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
+const ACCOUNT_PAGE = 7;
 const APP_ID = "org.sona.ComputerAcademy";
 const NAME = "Sona Computer Academy";
 const HERE = GLib.path_get_dirname(System.programPath || System.programInvocationName);
@@ -28,8 +29,9 @@ function readText(path) {
 }
 
 const NS = (0, eval)(
-  ["course_data.js", "sounds.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
-  "\n;({ LEVELS, MODULES, IT_QUESTIONS, TRANSLATOR_ITEMS, LAB_TASKS, FLASHCARDS, getModule, checkLabCommand, computeProgress, SOUND_NAMES, makeSound, wavBytes })"
+  ["course_data.js", "sounds.js", "accounts.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
+  "\n;({ LEVELS, MODULES, IT_QUESTIONS, TRANSLATOR_ITEMS, LAB_TASKS, FLASHCARDS, getModule, checkLabCommand, computeProgress, SOUND_NAMES, makeSound, wavBytes, " +
+  "newProgress, hasProgress, pickProgress, applyProgress, mergeProgress, fixAccounts, learnerNames, findLearner, needsPassword, checkPassword, createLearner, changePassword, makeBackup, readBackup, backupFileName, spokenTime })"
 );
 
 if (ARGV.indexOf("--headless-check") !== -1) {
@@ -60,21 +62,27 @@ function screenReaderRunning() {
   }
 }
 
+// data.json holds the shared settings and every learner on this computer:
+// { settings, learners: { name: { salt, hash, savedAt, progress } }, current }.
+// The live progress of the signed-in learner (or guest) is kept at the top of this.data.
 function loadState() {
   let d = {};
   try { d = JSON.parse(readText(FILE)); } catch (e) { /* fresh */ }
   const settings = Object.assign({}, DEFAULTS, d.settings || {});
   if (settings.speakMenus === null) settings.speakMenus = !screenReaderRunning();
-  return {
-    settings,
-    learnerName: d.learnerName || "Josh",
-    completedLectures: d.completedLectures || {},
-    quizScores: d.quizScores || {},
-    completedLabs: d.completedLabs || {},
-    practicedTranslator: d.practicedTranslator || {},
-    completedDecks: d.completedDecks || {},
-    itBestScore: d.itBestScore || 0
-  };
+  let acc = NS.fixAccounts(d);
+  if (!d.learners && NS.hasProgress(d)) {
+    // Version 1.0 saved one person's progress. Keep it as a learner with no password.
+    const name = String(d.learnerName || "Josh").trim() || "Josh";
+    NS.createLearner(acc, name, "", "", d);
+    acc.current = NS.findLearner(acc, name);
+  }
+  // A learner with a password must type it again each time the app opens.
+  if (acc.current && NS.needsPassword(acc, acc.current)) acc.current = null;
+  const data = { settings, learners: acc.learners, current: acc.current, lastSaved: "" };
+  NS.applyProgress(data, acc.current ? acc.learners[acc.current].progress : NS.newProgress(""), acc.current || "");
+  if (acc.current) data.lastSaved = acc.learners[acc.current].savedAt || "";
+  return data;
 }
 
 // ---- Speech Helper ----
@@ -212,10 +220,12 @@ class AcademyWin {
     this.notebook.append_page(this.buildExamTab(), new Gtk.Label({ label: "IT Exam" }));
     this.notebook.append_page(this.buildProgressTab(), new Gtk.Label({ label: "Progress" }));
     this.notebook.append_page(this.buildSettingsTab(), new Gtk.Label({ label: "Settings" }));
+    this.notebook.append_page(this.buildAccountTab(), new Gtk.Label({ label: "Sign In and Save" }));
 
     this.notebook.connect("switch-page", (_nb, _page, num) => {
       this.audio.play("nav");
       if (num === 5) this.refreshProgressTab();
+      if (num === ACCOUNT_PAGE) this.refreshAccountTab();
     });
 
     this.win.connect("key-press-event", (_w, ev) => this.onKey(ev));
@@ -228,14 +238,68 @@ class AcademyWin {
     this.refreshLab();
     this.refreshFlashcard();
     this.refreshProgressTab();
+    this.refreshAccountTab();
     this.win.show_all();
+    if (!this.data.current) {
+      this.notebook.set_current_page(ACCOUNT_PAGE);
+      const names = NS.learnerNames(this.data);
+      this.announce(names.length
+        ? "Welcome to Sona Computer Academy. Please sign in so your progress is saved. Choose your name, type your password if you have one, and press Sign In."
+        : "Welcome to Sona Computer Academy. Make a learner so your progress is saved. Type your name, and press Create Learner and Sign In. A password is only needed if you want one.", null);
+      GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => { (names.length ? this.acctPicker : this.acctNewName).grab_focus(); return GLib.SOURCE_REMOVE; });
+    } else {
+      this.statusLbl.set_text("Welcome back, " + this.data.current + ". Your progress is saved by itself.");
+    }
+    if (GLib.getenv("SONA_ACADEMY_SELFTEST") === "1") GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => { this.selfTest(); return GLib.SOURCE_REMOVE; });
   }
 
+  // Runs the sign-in steps once and quits (SONA_ACADEMY_SELFTEST=1, hidden test screens only).
+  selfTest() {
+    const out = [];
+    const check = (ok, what) => out.push((ok ? "ok " : "FAIL ") + what);
+    const d = this.data;
+    check(d.current === "Josh" && Object.keys(d.completedLectures).length === 1, "old progress became learner Josh");
+    this.acctNewName.set_text("Carol"); this.acctNewPass.set_text("pw"); this.acctNewPass2.set_text("pw");
+    this.createLearner();
+    check(d.current === "Carol" && Object.keys(d.completedLectures).length === 0, "new learner Carol starts fresh");
+    this.completeCurrentLecture();
+    check(Object.keys(d.completedLectures).length === 1, "Carol finished a lecture");
+    this.signOut();
+    check(d.current === null && Object.keys(d.completedLectures).length === 0, "signed out as guest");
+    this.refreshAccountTab();
+    const names = NS.learnerNames(d);
+    this.acctPicker.set_active(names.indexOf("Carol"));
+    this.acctPass.set_text("wrong"); this.signIn();
+    check(d.current === null, "wrong password refused");
+    this.acctPass.set_text("pw"); this.signIn();
+    check(d.current === "Carol" && Object.keys(d.completedLectures).length === 1, "Carol signs in and gets her progress back");
+    this.acctPicker.set_active(names.indexOf("Josh")); this.signIn();
+    check(d.current === "Josh" && Object.keys(d.completedLectures).length === 1, "switch to Josh with no password");
+    const saved = readText(FILE);
+    check(saved.indexOf('"pw"') === -1 && JSON.parse(saved).learners.Carol.hash.length === 64, "password stored only as a fingerprint");
+    const again = loadState();
+    check(again.current === "Josh" && Object.keys(again.learners).length === 2, "saved file loads again");
+    print("SELFTEST " + (out.some(l => l.startsWith("FAIL")) ? "FAILED" : "PASSED") + "\n" + out.join("\n"));
+    this.quit();
+  }
+
+  // Saves settings and all learners. The signed-in learner's progress is copied in first.
+  // A guest's progress is not written to disk.
   save() {
+    const d = this.data;
+    if (d.current && d.learners[d.current]) {
+      d.lastSaved = new Date().toISOString();
+      d.learners[d.current].progress = NS.pickProgress(d, d.current);
+      d.learners[d.current].savedAt = d.lastSaved;
+    }
     try {
       GLib.mkdir_with_parents(DIR, 0o700);
-      GLib.file_set_contents(FILE, JSON.stringify(this.data, null, 2));
-    } catch (e) { /* ignore */ }
+      GLib.file_set_contents(FILE, JSON.stringify({ version: 2, settings: d.settings, learners: d.learners, current: d.current }, null, 2));
+      GLib.chmod(FILE, 0o600);
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   announce(msg, sound) {
@@ -310,6 +374,10 @@ class AcademyWin {
     const [, state] = ev.get_state();
     const ctrl = (state & Gdk.ModifierType.CONTROL_MASK) !== 0;
     const alt = (state & Gdk.ModifierType.MOD1_MASK) !== 0;
+    if (ctrl && (key === Gdk.KEY_s || key === Gdk.KEY_S)) {
+      this.saveNow();
+      return true;
+    }
     if (ctrl && (key === Gdk.KEY_q || key === Gdk.KEY_Q)) {
       this.quit();
       return true;
@@ -827,7 +895,245 @@ class AcademyWin {
     return box;
   }
 
+  // ---- Tab 8: Sign In and Save ----
+  mkEntry(box, text, secret, desc) {
+    const row = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    const lbl = new Gtk.Label({ label: text, xalign: 0, use_underline: true });
+    const e = new Gtk.Entry({ visibility: !secret, hexpand: true, activates_default: false });
+    if (secret) e.set_input_purpose(Gtk.InputPurpose.PASSWORD);
+    lbl.set_mnemonic_widget(e);
+    accName(e, text.replace(/_/g, "").replace(/:$/, ""), desc);
+    row.pack_start(lbl, false, false, 0);
+    row.pack_start(e, true, true, 0);
+    box.pack_start(row, false, false, 0);
+    return e;
+  }
+
+  mkSection(outer, title) {
+    const frame = new Gtk.Frame({ label: title });
+    const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8, margin: 10 });
+    frame.add(box);
+    outer.pack_start(frame, false, false, 0);
+    return box;
+  }
+
+  buildAccountTab() {
+    const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 12, margin: 14 });
+    this.acctTitle = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    this.acctTitle.get_style_context().add_class("title");
+    box.pack_start(this.acctTitle, false, false, 0);
+    this.acctInfo = new Gtk.Label({ label: "", xalign: 0, wrap: true, selectable: true });
+    box.pack_start(this.acctInfo, false, false, 0);
+
+    // Sign in
+    const sin = this.mkSection(box, "Sign In");
+    const pickRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    const pickLbl = new Gtk.Label({ label: "_Learner:", xalign: 0, use_underline: true });
+    this.acctPicker = new Gtk.ComboBoxText({ hexpand: true });
+    pickLbl.set_mnemonic_widget(this.acctPicker);
+    accName(this.acctPicker, "Learner", "Choose your name");
+    this.acctPicker.connect("changed", () => {
+      const n = this.acctPicker.get_active_text();
+      this.acctPass.set_sensitive(!!n && NS.needsPassword(this.data, n));
+    });
+    pickRow.pack_start(pickLbl, false, false, 0);
+    pickRow.pack_start(this.acctPicker, true, true, 0);
+    sin.pack_start(pickRow, false, false, 0);
+    this.acctPass = this.mkEntry(sin, "_Password:", true, "Only needed if this learner has a password");
+    this.acctPass.connect("activate", () => this.signIn());
+    sin.pack_start(this.mkBtn("Sign In", () => this.signIn(), "Sign in as the chosen learner and load their saved progress"), false, false, 0);
+
+    // New learner
+    const nw = this.mkSection(box, "New Learner");
+    this.acctNewName = this.mkEntry(nw, "_Name:", false, "The name of the new learner");
+    this.acctNewPass = this.mkEntry(nw, "Pass_word (you can leave it empty):", true, null);
+    this.acctNewPass2 = this.mkEntry(nw, "Type the password _again:", true, null);
+    this.acctNewPass2.connect("activate", () => this.createLearner());
+    nw.pack_start(this.mkBtn("Create Learner and Sign In", () => this.createLearner(), "Make a new learner. A guest keeps the progress they already have."), false, false, 0);
+
+    // Save and backups
+    const sv = this.mkSection(box, "Save Progress");
+    const svRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    this.acctSaveBtn = this.mkBtn("Save Progress Now (Ctrl+S)", () => this.saveNow(), "Progress also saves by itself after every lecture, quiz, lab and flashcard deck");
+    this.acctBackupBtn = this.mkBtn("Save a Backup File", () => this.saveBackup(), "Save this learner's progress to a file, to keep it safe or move it to another computer or phone");
+    this.acctRestoreBtn = this.mkBtn("Load a Backup File", () => this.loadBackup(), "Add progress from a backup file. Nothing you already finished is lost.");
+    for (const b of [this.acctSaveBtn, this.acctBackupBtn, this.acctRestoreBtn]) svRow.pack_start(b, false, false, 0);
+    sv.pack_start(svRow, false, false, 0);
+
+    // Password and sign out
+    const pw = this.mkSection(box, "My Password and Sign Out");
+    this.acctOld = this.mkEntry(pw, "_Old password:", true, "Leave empty if you have no password yet");
+    this.acctNew = this.mkEntry(pw, "N_ew password (empty for none):", true, null);
+    this.acctNew2 = this.mkEntry(pw, "Type the new password a_gain:", true, null);
+    const pwRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    this.acctChangeBtn = this.mkBtn("Change My Password", () => this.changePassword(), null);
+    this.acctOutBtn = this.mkBtn("Sign Out", () => this.signOut(), "Save and sign out. The next person can then sign in.");
+    pwRow.pack_start(this.acctChangeBtn, false, false, 0);
+    pwRow.pack_start(this.acctOutBtn, false, false, 0);
+    pw.pack_start(pwRow, false, false, 0);
+
+    const scroll = new Gtk.ScrolledWindow({ hscrollbar_policy: Gtk.PolicyType.NEVER });
+    scroll.add(box);
+    return scroll;
+  }
+
+  refreshAccountTab() {
+    const d = this.data;
+    const names = NS.learnerNames(d);
+    const p = NS.computeProgress(d);
+    if (d.current) {
+      this.acctTitle.set_text("Signed in as " + d.current);
+      this.acctInfo.set_text("Your progress is saved by itself after every lecture, quiz, lab and flashcard deck. " +
+        "You are " + p.percent + " percent through the course. Last saved: " + NS.spokenTime(d.lastSaved) + ". " +
+        (NS.needsPassword(d, d.current) ? "You have a password." : "You have no password, so anyone on this computer can sign in as you."));
+    } else {
+      this.acctTitle.set_text("You are not signed in");
+      this.acctInfo.set_text("You are learning as a guest, so your progress is not saved yet. You are " + p.percent + " percent through the course. " +
+        (names.length ? "Sign in, or make a new learner to keep what you have done so far." : "Make a new learner to keep what you have done so far."));
+    }
+    this.acctPicker.remove_all();
+    for (const n of names) this.acctPicker.append_text(n);
+    const idx = d.current ? names.indexOf(d.current) : (names.length === 1 ? 0 : -1);
+    this.acctPicker.set_active(idx);
+    this.acctPass.set_sensitive(idx >= 0 && NS.needsPassword(d, names[idx]));
+    this.acctPicker.set_sensitive(names.length > 0);
+    for (const w of [this.acctSaveBtn, this.acctBackupBtn, this.acctRestoreBtn, this.acctOld, this.acctNew, this.acctNew2, this.acctChangeBtn, this.acctOutBtn]) {
+      w.set_sensitive(!!d.current);
+    }
+    this.acctOld.set_sensitive(!!d.current && NS.needsPassword(d, d.current));
+    this.headerTitle.set_text(NAME + " — Windows, Linux (Sona OS) & IT" + (d.current ? " — " + d.current : " — Guest"));
+  }
+
+  // Show another learner's progress (or a fresh guest) everywhere in the window.
+  useLearner(name) {
+    const d = this.data;
+    this.save();
+    d.current = name;
+    NS.applyProgress(d, name ? d.learners[name].progress : NS.newProgress(""), name || "");
+    d.lastSaved = name ? d.learners[name].savedAt || "" : "";
+    this.quizState = null;
+    this.examState = null;
+    this.examPromptLbl.set_text("Choose Full 30-Question IT Pro Exam or Quick 10-Question IT Drill above.");
+    this.examFeedbackLbl.set_text("");
+    for (const btn of this.examBtns) btn.set_sensitive(false);
+    this.btnExamNext.set_sensitive(false);
+    this.save();
+    this.refreshProgressHeader();
+    this.refreshProgressTab();
+    this.selectModule(this.selectedModule, this.lectureIdx);
+    this.refreshLab();
+    this.refreshFlashcard();
+    this.refreshAccountTab();
+  }
+
+  signIn() {
+    const n = this.acctPicker.get_active_text();
+    if (!n) { this.announce("Please choose your name first.", "wrong"); this.acctPicker.grab_focus(); return; }
+    if (!NS.checkPassword(this.data, n, this.acctPass.get_text())) {
+      this.acctPass.set_text("");
+      this.announce("That password is not right. Please try again.", "wrong");
+      this.acctPass.grab_focus();
+      return;
+    }
+    this.acctPass.set_text("");
+    this.useLearner(n);
+    const p = NS.computeProgress(this.data);
+    this.announce("Welcome, " + n + ". Your saved progress is loaded. You are " + p.percent + " percent through the course.", "task_complete");
+  }
+
+  createLearner() {
+    const d = this.data;
+    const guest = d.current ? null : NS.pickProgress(d, "");
+    const r = NS.createLearner(d, this.acctNewName.get_text(), this.acctNewPass.get_text(), this.acctNewPass2.get_text(), guest);
+    this.acctNewPass.set_text("");
+    this.acctNewPass2.set_text("");
+    if (!r.ok) { this.announce(r.error, "wrong"); (this.acctNewName.get_text().trim() ? this.acctNewPass : this.acctNewName).grab_focus(); return; }
+    this.acctNewName.set_text("");
+    // useLearner saves the old learner first, then loads the new one (which already has the guest's progress).
+    this.useLearner(r.name);
+    this.announce("Welcome, " + r.name + ". Your learner is ready, and your progress will be saved by itself.", "task_complete");
+    this.acctSaveBtn.grab_focus();
+  }
+
+  saveNow() {
+    if (!this.data.current) {
+      this.notebook.set_current_page(ACCOUNT_PAGE);
+      this.announce("You are a guest. Sign in or make a new learner to save your progress.", "wrong");
+      return;
+    }
+    const ok = this.save();
+    this.refreshAccountTab();
+    this.announce(ok ? "Progress saved for " + this.data.current + "." : "Sorry, your progress could not be saved. Is the disk full?", ok ? "correct" : "wrong");
+  }
+
+  changePassword() {
+    const d = this.data;
+    const r = NS.changePassword(d, d.current, this.acctOld.get_text(), this.acctNew.get_text(), this.acctNew2.get_text());
+    for (const e of [this.acctOld, this.acctNew, this.acctNew2]) e.set_text("");
+    if (!r.ok) { this.announce(r.error, "wrong"); return; }
+    this.save();
+    this.refreshAccountTab();
+    this.announce(r.message, "correct");
+  }
+
+  signOut() {
+    const n = this.data.current;
+    if (!n) return;
+    this.useLearner(null);
+    this.announce("Your progress is saved and you are signed out, " + n + ". You are now a guest.", "nav");
+    this.acctPicker.grab_focus();
+  }
+
+  fileDialog(save, title) {
+    const dlg = new Gtk.FileChooserNative({ title, transient_for: this.win, action: save ? Gtk.FileChooserAction.SAVE : Gtk.FileChooserAction.OPEN, modal: true });
+    const filter = new Gtk.FileFilter();
+    filter.set_name("Progress backups (JSON)");
+    filter.add_pattern("*.json");
+    dlg.add_filter(filter);
+    if (save) {
+      dlg.set_do_overwrite_confirmation(true);
+      dlg.set_current_name(NS.backupFileName(this.data.current));
+      const docs = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOCUMENTS) || GLib.get_home_dir();
+      dlg.set_current_folder(docs);
+    }
+    const res = dlg.run();
+    const path = res === Gtk.ResponseType.ACCEPT ? dlg.get_filename() : null;
+    dlg.destroy();
+    return path;
+  }
+
+  saveBackup() {
+    if (!this.data.current) return;
+    this.save();
+    const path = this.fileDialog(true, "Save a Backup of Your Progress");
+    if (!path) { this.announce("No backup was saved.", null); return; }
+    try {
+      GLib.file_set_contents(path, NS.makeBackup(this.data.current, this.data));
+      this.announce("Backup saved as " + GLib.path_get_basename(path) + " in " + GLib.path_get_dirname(path) + ".", "correct");
+    } catch (e) {
+      this.announce("Sorry, the backup could not be saved there.", "wrong");
+    }
+  }
+
+  loadBackup() {
+    const d = this.data;
+    if (!d.current) return;
+    const path = this.fileDialog(false, "Load a Progress Backup");
+    if (!path) { this.announce("No backup was loaded.", null); return; }
+    let r;
+    try { r = NS.readBackup(readText(path)); } catch (e) { r = { ok: false, error: "Sorry, that file could not be read." }; }
+    if (!r.ok) { this.announce(r.error, "wrong"); return; }
+    const name = d.learnerName;
+    NS.applyProgress(d, NS.mergeProgress(NS.pickProgress(d, d.current), r.progress), d.current);
+    d.learnerName = name || d.current;
+    this.save();
+    this.useLearner(d.current);
+    const p = NS.computeProgress(d);
+    this.announce("Backup loaded" + (r.learner ? " from " + r.learner : "") + ". Nothing you had finished was lost. You are now " + p.percent + " percent through the course.", "task_complete");
+  }
+
   quit() {
+    this.save();
     this.audio.stopAll();
     this.speaker.close();
     this.win.destroy();

@@ -25,6 +25,9 @@
     practicedTranslator: {},
     completedDecks: {},
     itBestScore: 0,
+    learners: {},
+    current: null,
+    lastSaved: "",
     settings: {
       theme: "light",
       size: "normal",
@@ -48,10 +51,28 @@
           out[k] = parsed[k];
         }
       });
-      return out;
+      return setUpLearners(out, parsed);
     } catch (e) {
       return JSON.parse(JSON.stringify(DEFAULT_STATE));
     }
+  }
+
+  // Every learner on this device keeps their own progress in state.learners.
+  // The signed-in learner's (or a guest's) live progress sits at the top of state.
+  function setUpLearners(out, parsed) {
+    var acc = fixAccounts(parsed);
+    if (!parsed.learners && hasProgress(parsed)) {
+      // Version 1.0 saved one person's progress. Keep it as a learner with no password.
+      var name = String(parsed.learnerName || "Josh").trim() || "Josh";
+      createLearner(acc, name, "", "", parsed);
+      acc.current = findLearner(acc, name);
+    }
+    if (acc.current && needsPassword(acc, acc.current)) acc.current = null;
+    out.learners = acc.learners;
+    out.current = acc.current;
+    applyProgress(out, acc.current ? acc.learners[acc.current].progress : newProgress(""), acc.current || "");
+    out.lastSaved = acc.current ? acc.learners[acc.current].savedAt || "" : "";
+    return out;
   }
 
   var state = loadState();
@@ -66,10 +87,21 @@
     examLabel: ""
   };
 
+  // A guest's progress is not kept after the app closes.
   function saveState() {
+    if (state.current && state.learners[state.current]) {
+      state.lastSaved = new Date().toISOString();
+      state.learners[state.current].progress = pickProgress(state, state.current);
+      state.learners[state.current].savedAt = state.lastSaved;
+    }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (e) { /* ignore storage quota issues */ }
+      var out = JSON.parse(JSON.stringify(state));
+      if (!out.current) applyProgress(out, newProgress(""), "");
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(out));
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   // ---- Screen reader & Speech ----
@@ -1140,18 +1172,195 @@
         class: "btn-secondary",
         text: "Reset Saved Progress",
         onClick: function () {
-          if (window.confirm("Reset all completed lectures, labs, flashcards, and quiz scores?")) {
-            localStorage.removeItem(STORAGE_KEY);
-            state = loadState();
+          var who = state.current || "the guest";
+          if (window.confirm("Reset all completed lectures, labs, flashcards, and quiz scores for " + who + "? Other learners are not changed.")) {
+            applyProgress(state, newProgress(state.current || ""), state.current || "");
+            saveState();
             applyAppearance();
             updateProgressHeader();
             render();
-            announce("All saved progress was reset.", "warn");
+            announce("Saved progress for " + who + " was reset.", "warn");
           }
         }
       })
     ]);
     main.appendChild(card);
+  }
+
+  // ---- Sign In and Save ----
+  function field(id, labelText, type, extra) {
+    var input = el("input", Object.assign({ id: id, type: type || "text", autocomplete: "off" }, extra || {}));
+    return { row: el("div", { class: "field-row" }, [el("label", { for: id, text: labelText }), input]), input: input };
+  }
+
+  function useLearner(name) {
+    saveState();
+    state.current = name;
+    applyProgress(state, name ? state.learners[name].progress : newProgress(""), name || "");
+    state.lastSaved = name ? state.learners[name].savedAt || "" : "";
+    session.mode = null;
+    session.moduleSubView = "list";
+    saveState();
+    render();
+  }
+
+  function focusId(id) {
+    var n = document.getElementById(id);
+    if (n) n.focus();
+  }
+
+  function renderAccount(main) {
+    var names = learnerNames(state);
+    var p = computeProgress(state);
+    var cur = state.current;
+
+    main.appendChild(el("section", { class: "card" }, [
+      el("h2", { id: "acct-title", text: cur ? "Signed in as " + cur : "You are not signed in" }),
+      el("p", { text: cur
+        ? "Your progress is saved by itself after every lecture, quiz, lab and flashcard deck. You are " + p.percent + "% through the course. Last saved: " + spokenTime(state.lastSaved) + ". " +
+          (needsPassword(state, cur) ? "You have a password." : "You have no password, so anyone on this device can sign in as you.")
+        : "You are learning as a guest, so your progress is not saved yet. You are " + p.percent + "% through the course. " +
+          (names.length ? "Sign in, or make a new learner to keep what you have done so far." : "Make a new learner to keep what you have done so far.") })
+    ]));
+
+    if (names.length) {
+      var sel = el("select", { id: "acct-learner" }, names.map(function (n) {
+        var o = el("option", { value: n, text: n + (needsPassword(state, n) ? " (has a password)" : "") });
+        if (n === cur) o.selected = true;
+        return o;
+      }));
+      var pass = field("acct-pass", "Password (only if this learner has one):", "password");
+      var doSignIn = function () {
+        var n = sel.value;
+        if (!checkPassword(state, n, pass.input.value)) {
+          pass.input.value = "";
+          playSound("wrong");
+          announce("That password is not right. Please try again.", "warn");
+          pass.input.focus();
+          return;
+        }
+        useLearner(n);
+        playSound("task_complete");
+        announce("Welcome, " + n + ". Your saved progress is loaded. You are " + computeProgress(state).percent + "% through the course.", "success");
+        focusId("acct-title");
+      };
+      pass.input.addEventListener("keydown", function (ev) { if (ev.key === "Enter") doSignIn(); });
+      main.appendChild(el("section", { class: "card" }, [
+        el("h3", { text: "Sign In" }),
+        el("div", { class: "field-row" }, [el("label", { for: "acct-learner", text: "Learner:" }), sel]),
+        pass.row,
+        el("div", { class: "btn-row" }, [el("button", { type: "button", class: "btn-primary", text: "Sign In", onClick: doSignIn })])
+      ]));
+    }
+
+    var nn = field("acct-new-name", "Name:", "text", { maxlength: "40" });
+    var np = field("acct-new-pass", "Password (you can leave it empty):", "password");
+    var np2 = field("acct-new-pass2", "Type the password again:", "password");
+    var doCreate = function () {
+      var guest = state.current ? null : pickProgress(state, "");
+      var r = createLearner(state, nn.input.value, np.input.value, np2.input.value, guest);
+      np.input.value = "";
+      np2.input.value = "";
+      if (!r.ok) { playSound("wrong"); announce(r.error, "warn"); (nn.input.value.trim() ? np.input : nn.input).focus(); return; }
+      useLearner(r.name);
+      playSound("task_complete");
+      announce("Welcome, " + r.name + ". Your learner is ready, and your progress will be saved by itself.", "success");
+      focusId("acct-title");
+    };
+    np2.input.addEventListener("keydown", function (ev) { if (ev.key === "Enter") doCreate(); });
+    main.appendChild(el("section", { class: "card" }, [
+      el("h3", { text: "New Learner" }),
+      el("p", { text: cur ? "Make a learner for someone else who uses this device." : "A guest keeps the progress they already have." }),
+      nn.row, np.row, np2.row,
+      el("div", { class: "btn-row" }, [el("button", { type: "button", class: "btn-primary", text: "Create Learner and Sign In", onClick: doCreate })])
+    ]));
+
+    if (!cur) return;
+
+    var onPhone = !!window.AppNative;
+    var code = el("textarea", { id: "acct-code", rows: "4", readonly: "readonly" });
+    code.value = makeBackup(cur, state);
+    var paste = el("textarea", { id: "acct-paste", rows: "4" });
+    var loadText = function (text) {
+      var r = readBackup(text);
+      if (!r.ok) { playSound("wrong"); announce(r.error, "warn"); return; }
+      var keepName = state.learnerName;
+      applyProgress(state, mergeProgress(pickProgress(state, cur), r.progress), cur);
+      state.learnerName = keepName || cur;
+      useLearner(cur);
+      playSound("task_complete");
+      announce("Backup loaded" + (r.learner ? " from " + r.learner : "") + ". Nothing you had finished was lost. You are now " + computeProgress(state).percent + "% through the course.", "success");
+    };
+    var saveRow = [
+      el("button", { type: "button", class: "btn-success", text: "Save Progress Now", onClick: function () {
+        var ok = saveState();
+        render();
+        playSound(ok ? "correct" : "wrong");
+        announce(ok ? "Progress saved for " + cur + "." : "Sorry, your progress could not be saved on this device.", ok ? "success" : "warn");
+      } })
+    ];
+    if (!onPhone) {
+      saveRow.push(el("button", { type: "button", class: "btn-secondary", text: "Download a Backup File", onClick: function () {
+        saveState();
+        var blob = new Blob([makeBackup(cur, state)], { type: "application/json" });
+        var a = el("a", { href: URL.createObjectURL(blob), download: backupFileName(cur) });
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+        announce("Backup file " + backupFileName(cur) + " saved to your Downloads.", "success");
+      } }));
+      var fileIn = el("input", { id: "acct-file", type: "file", accept: ".json,application/json" });
+      fileIn.addEventListener("change", function () {
+        var f = fileIn.files && fileIn.files[0];
+        if (!f) return;
+        var rd = new FileReader();
+        rd.onload = function () { loadText(rd.result); };
+        rd.readAsText(f);
+      });
+    }
+    main.appendChild(el("section", { class: "card" }, [
+      el("h3", { text: "Save Progress" }),
+      el("div", { class: "btn-row" }, saveRow),
+      onPhone ? null : el("div", { class: "field-row" }, [el("label", { for: "acct-file", text: "Load a backup file:" }), fileIn]),
+      el("label", { for: "acct-code", text: "Your backup code. Copy all of it to keep your progress safe or move it to another device:" }),
+      code,
+      el("div", { class: "btn-row" }, [el("button", { type: "button", class: "btn-secondary", text: "Copy Backup Code", onClick: function () {
+        code.focus();
+        code.select();
+        var done = false;
+        try { done = document.execCommand("copy"); } catch (e) { done = false; }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code.value).catch(function () {});
+        announce(done ? "Backup code copied." : "Backup code selected. Copy it with your device's copy command.", "success");
+      } })]),
+      el("label", { for: "acct-paste", text: "Paste a backup code here to add its progress. Nothing you already finished is lost:" }),
+      paste,
+      el("div", { class: "btn-row" }, [el("button", { type: "button", class: "btn-secondary", text: "Load Backup Code", onClick: function () { loadText(paste.value); } })])
+    ]));
+
+    var oldp = field("acct-old", "Old password (empty if you have none):", "password");
+    var newp = field("acct-newp", "New password (empty for none):", "password");
+    var newp2 = field("acct-newp2", "Type the new password again:", "password");
+    main.appendChild(el("section", { class: "card" }, [
+      el("h3", { text: "My Password and Sign Out" }),
+      needsPassword(state, cur) ? oldp.row : null, newp.row, newp2.row,
+      el("div", { class: "btn-row" }, [
+        el("button", { type: "button", class: "btn-secondary", text: "Change My Password", onClick: function () {
+          var r = changePassword(state, cur, oldp.input.value, newp.input.value, newp2.input.value);
+          oldp.input.value = newp.input.value = newp2.input.value = "";
+          if (!r.ok) { playSound("wrong"); announce(r.error, "warn"); return; }
+          saveState();
+          render();
+          playSound("correct");
+          announce(r.message, "success");
+          focusId("acct-title");
+        } }),
+        el("button", { type: "button", class: "btn-secondary", text: "Sign Out", onClick: function () {
+          useLearner(null);
+          announce("Your progress is saved and you are signed out, " + cur + ". You are now a guest.");
+          focusId("acct-title");
+        } })
+      ])
+    ]));
   }
 
   function escapeHtml(s) {
@@ -1177,6 +1386,7 @@
     else if (state.view === "tools") renderTools(main);
     else if (state.view === "exam") renderExam(main);
     else if (state.view === "progress") renderProgress(main);
+    else if (state.view === "account") renderAccount(main);
     else renderSettings(main);
   }
 
@@ -1219,7 +1429,17 @@
       });
     }
 
-    render();
+    if (!state.current) {
+      state.view = "account";
+      render();
+      var names = learnerNames(state);
+      announce(names.length
+        ? "Welcome to Sona Computer Academy. Please sign in so your progress is saved."
+        : "Welcome to Sona Computer Academy. Make a learner so your progress is saved. A password is only needed if you want one.");
+    } else {
+      render();
+      announce("Welcome back, " + state.current + ". Your progress is saved by itself.");
+    }
   }
 
   // Android Back button and Pause lifecycle hooks
