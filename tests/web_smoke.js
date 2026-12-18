@@ -6,7 +6,7 @@ const path = require("path");
 
 const root = path.join(__dirname, "..");
 
-for (const jsFile of ["www/course_data.js", "www/sounds.js", "www/app.js", "linux/main.js", "windows/app/main.js", "windows/app/preload.js"]) {
+for (const jsFile of ["www/course_data.js", "www/sounds.js", "www/accounts.js", "www/app.js", "linux/main.js", "windows/app/main.js", "windows/app/preload.js"]) {
   const code = fs.readFileSync(path.join(root, jsFile), "utf8");
   new Function(code);
 }
@@ -17,7 +17,7 @@ assert(html.includes('role="status"'), "index.html missing role=status");
 assert(html.includes("<main"), "index.html missing <main");
 assert(html.includes("<nav"), "index.html missing <nav");
 assert(html.includes("skip-link"), "index.html missing skip-link");
-for (const asset of ["course_data.js", "sounds.js", "app.js", "style.css"]) {
+for (const asset of ["course_data.js", "sounds.js", "accounts.js", "app.js", "style.css"]) {
   assert(html.includes(asset), `index.html missing reference to ${asset}`);
 }
 

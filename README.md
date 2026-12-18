@@ -14,6 +14,7 @@ An accessible, offline-first basic-to-advanced computer and IT course covering *
   - **Windows to Linux & Sona Translator**: 32 side-by-side task comparisons showing exact Windows, standard Linux, and Sona OS steps.
   - **Command Lab**: 16 interactive Windows and Linux/Sona terminal challenges supporting both typed commands and accessible multiple-choice answers.
   - **Study Flashcards**: 36 flashcards grouped into 7 decks with spoken Read Aloud support.
+- **Sign In and Save Progress** (new in 1.1.0): every learner on a computer or phone has a name, an optional password, and their own saved progress. Progress saves by itself after every lecture, quiz, lab and flashcard deck, and there is also a Save Progress Now button (Ctrl+S on Linux). A guest who makes a learner keeps what they already finished. Backups move progress to another device: a backup file on Linux, Windows and the web, and a backup code to copy and paste on Android. Loading a backup never removes anything you already finished. Passwords are stored only as a salted SHA-256 fingerprint. Progress from version 1.0 becomes a learner with no password.
 - **Congratulatory Audio Feedback**: Synthesized musical feedback for right answers, task completions, passing modules, and finishing the entire course.
 - **Dual Blind & Sighted Design**:
   - **Linux / Sona**: Native GTK 3 application (`sona-computer-academy`) built for Linda (Speech Dispatcher / RHVoice / OpenEVV / eSpeak NG), GStreamer sound effects, High Contrast, and Large Text modes.

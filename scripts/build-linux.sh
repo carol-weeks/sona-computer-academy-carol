@@ -86,7 +86,7 @@ D=$DATA/$APP
 say "Installing into $D."
 rm -rf "$D"
 mkdir -p "$D/www" "$D/linux" "$BIN" "$DATA/applications" "$DATA/icons/hicolor/scalable/apps"
-cp "$SRC/www/course_data.js" "$SRC/www/sounds.js" "$D/www/"
+cp "$SRC/www/course_data.js" "$SRC/www/sounds.js" "$SRC/www/accounts.js" "$D/www/"
 cp "$SRC/linux/main.js" "$SRC/linux/speak_helper.py" "$SRC/linux/app_voices.py" "$D/linux/"
 cp "$SRC/LICENSE" "$D/"
 cat > "$BIN/$APP" <<SH
