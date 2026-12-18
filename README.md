@@ -20,7 +20,29 @@ An accessible, offline-first basic-to-advanced computer and IT course covering *
   - **Android**: Native TalkBack WebView app (`SonaComputerAcademy.apk`) with live announcements, 48dp+ touch targets, dynamic system font scaling, Read Aloud button, and Light/Dark/High Contrast themes.
   - **Windows**: Electron desktop app (`SonaComputerAcademy-Setup.exe` & portable ZIP) compatible with NVDA, JAWS, Narrator, and sighted display modes.
 
-## Building & Running
+## Download
+
+Ready-made files are on the [latest release](https://github.com/jhdrummer3/sona-computer-academy/releases/latest):
+
+- **Windows**: `SonaComputerAcademy-Setup.exe` installs it for your user, with Start menu and desktop shortcuts. Or unzip `SonaComputerAcademy-Windows.zip` and run `SonaComputerAcademy.exe`.
+- **Android**: open `SonaComputerAcademy.apk` on your phone. It needs Android 8 or newer.
+- **Linux and Sona**: unpack `SonaComputerAcademy-Linux.tar.gz`, then run `bash sona-computer-academy/scripts/build-linux.sh`.
+
+## Build it yourself from source, in one step
+
+Each script downloads the newest source from GitHub, builds it, and installs it. No administrator rights are needed.
+
+- **Linux and Sona**: [build-linux.sh](https://raw.githubusercontent.com/jhdrummer3/sona-computer-academy/main/scripts/build-linux.sh). Run:
+  `curl -fsSL https://raw.githubusercontent.com/jhdrummer3/sona-computer-academy/main/scripts/build-linux.sh | bash`
+  With Nix (Sona, NixOS) it builds with Nix. Elsewhere it needs gjs, GTK 3 and python3, and tells you the install command if they are missing.
+- **Windows**: download [build-windows.cmd](https://raw.githubusercontent.com/jhdrummer3/sona-computer-academy/main/scripts/build-windows.cmd) and double-click it. It runs [build-windows.ps1](https://raw.githubusercontent.com/jhdrummer3/sona-computer-academy/main/scripts/build-windows.ps1), downloads Electron (about 110 MB), checks it, and adds Start menu and desktop shortcuts.
+- **Android** (built on a Linux computer): [build-android.sh](https://raw.githubusercontent.com/jhdrummer3/sona-computer-academy/main/scripts/build-android.sh). Run:
+  `curl -fsSL https://raw.githubusercontent.com/jhdrummer3/sona-computer-academy/main/scripts/build-android.sh | bash`
+  It needs Nix, or Java 17 or newer (then it downloads Google's Android build tools once, about 300 MB). If a phone with USB debugging is plugged in, it installs the app there. Your build is signed with your own key, kept in `~/.config/sona-computer-academy`, so it cannot install over the official APK.
+
+To build a release instead of the newest code, set `SCA_REF`, for example `SCA_REF=v1.0.0`. The same scripts are attached to each release.
+
+## Building & Running (for developers)
 
 - **Linux / Sona**: `nix-build && ./result/bin/sona-computer-academy`
 - **Tests**: `node tests/test_course.js && node tests/web_smoke.js`
