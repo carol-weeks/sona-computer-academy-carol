@@ -43,6 +43,8 @@ function achievementList() {
     var t = st.typingScores || {};
     return Object.keys(t).map(function (id) { return t[id]; }).filter(function (r) { return r && Number(r.wpm) <= ACH_MAX_REAL_WPM; });
   };
+  var typingLectures = [];
+  D.MODULES.filter(function (m) { return m.level === "typing"; }).forEach(function (m) { typingLectures = typingLectures.concat(m.lectures); });
   var goodLessons = function (st, minAcc) {
     var t = st.typingScores || {};
     return D.SENTENCE_LESSONS.filter(function (l) { var r = t[l.id]; return r && Number(r.accuracy) >= minAcc && Number(r.wpm) <= ACH_MAX_REAL_WPM; });
@@ -93,10 +95,42 @@ function achievementList() {
     { id: "tquiz-1", group: "Typing Quizzes", name: "Quiz Typist", desc: "Finish a typing quiz.", check: function (st) { return [Object.keys(st.typingQuizBest || {}).length ? 1 : 0, 1]; } },
     { id: "tquiz-3stars", group: "Typing Quizzes", name: "Three Stars", desc: "Get three stars, all 10 rounds right, on any typing quiz.", check: function (st) { var q = st.typingQuizBest || {}; return [Object.keys(q).filter(function (id) { return Number(q[id].stars) >= 3; }).length ? 1 : 0, 1]; } },
     { id: "tquiz-all", group: "Typing Quizzes", name: "Typing Quiz Champion", desc: "Get three stars on all 4 typing quizzes.", check: function (st) { var q = st.typingQuizBest || {}; return [D.TYPING_QUIZZES.filter(function (t) { return q[t.id] && Number(q[t.id].stars) >= 3; }).length, D.TYPING_QUIZZES.length]; } },
+    { id: "wpm-70", group: "Typing", name: "Rocket Fingers", desc: "Type 70 words a minute with at least 95 percent accuracy.", check: function (st) { return [Math.min(bestWpm(st, 95), 70), 70]; } },
+    { id: "typing-scholar", group: "Typing", name: "Typing Scholar", desc: "Finish all 12 lectures of the Typing and Keyboard Course.", check: function (st) { return [typingLectures.filter(function (l) { return (st.completedLectures || {})[l.id]; }).length, typingLectures.length]; } },
     { id: "certificate", group: "Certificate", name: "Graduate", desc: "Unlock the Sona Computer Academy certificate.", check: function (st) { return [D.computeProgress(st).certificateUnlocked ? 1 : 0, 1]; } }
   );
+  // One for each typing course module quiz, each sentence stage, and three stars on each typing quiz.
+  D.MODULES.filter(function (m) { return m.level === "typing"; }).forEach(function (m, i) {
+    var names = ACH_TYPING_MODULES[m.id] || ["Typing Module " + (i + 1)];
+    list.push({ id: "tmod-" + m.id, group: "Typing Course Modules", name: names[0], desc: "Pass the quiz for " + m.title + " with 70 percent or more.",
+      check: function (st) { return [passed(st, m) ? 1 : 0, 1]; } });
+  });
+  D.SENTENCE_STAGES.forEach(function (stg) {
+    list.push({ id: "stage-" + stg.id, group: "Sentence Stages", name: ACH_STAGE_NAMES[stg.id] || stg.name, desc: "Finish all 10 lessons in " + stg.name + " with at least 90 percent accuracy.",
+      check: function (st) { return [goodLessons(st, 90).filter(function (l) { return l.stage === stg.id; }).length, 10]; } });
+  });
+  D.TYPING_QUIZZES.forEach(function (tq) {
+    list.push({ id: "tquiz-" + tq.id, group: "Typing Quizzes", name: ACH_QUIZ_NAMES[tq.id] || tq.name, desc: "Get three stars on " + tq.name.replace(/ \(.*\)$/, "") + ".",
+      check: function (st) { var q = (st.typingQuizBest || {})[tq.id]; return [q && Number(q.stars) >= 3 ? 1 : 0, 1]; } });
+  });
+  // Mark the ones that belong to the Typing and Keyboard Course, for the Keyboard page.
+  list.forEach(function (a) {
+    a.course = (TYPING_GROUPS.indexOf(a.group) !== -1 || a.id === "level-typing") ? "typing" : "";
+  });
   return list;
 }
+
+var TYPING_GROUPS = ["Keyboard", "Typing", "Sentence Lessons", "Typing Quizzes", "Typing Course Modules", "Sentence Stages"];
+var ACH_TYPING_MODULES = {
+  "typing-home-row": ["Home Row Ready"], "typing-letters-numbers": ["Symbol Seeker"],
+  "typing-navigation": ["Arrow Ace"], "typing-modifiers": ["Shortcut Pro"]
+};
+var ACH_STAGE_NAMES = {
+  simple: "Simple Sentence Star", lists: "List Maker", questions: "Question Asker", exclamations: "Exclamation Expert",
+  compound: "Compound Builder", semicolons: "Semicolon Specialist", complex: "Complex Thinker", "compound-complex": "Sentence Architect",
+  quotes: "Quote Keeper", colons: "Colon Captain", symbols: "Symbol Wizard"
+};
+var ACH_QUIZ_NAMES = { "tq-keys": "Key Hunter", "tq-words": "Word Sprinter", "tq-sentences": "Sentence Champion", "tq-fix": "Master Detective" };
 
 var ACHIEVEMENTS = null;
 
@@ -107,7 +141,7 @@ var computeAchievements = function (state) {
   return ACHIEVEMENTS.map(function (a) {
     var r = a.check(state);
     var have = Math.min(Number(r[0]) || 0, r[1]);
-    return { id: a.id, group: a.group, name: a.name, desc: a.desc, have: have, need: r[1], earned: have >= r[1] };
+    return { id: a.id, group: a.group, course: a.course, name: a.name, desc: a.desc, have: have, need: r[1], earned: have >= r[1] };
   });
 };
 
@@ -128,10 +162,17 @@ var achievementMessage = function (list) {
   return list.length + " achievements unlocked: " + list.map(function (a) { return a.name; }).join(", ") + ".";
 };
 
-var achievementSummary = function (state) {
-  var all = computeAchievements(state);
+// course: leave out for all achievements, or "typing" for the Typing and Keyboard Course.
+var achievementSummary = function (state, course) {
+  var all = computeAchievements(state).filter(function (a) { return !course || a.course === course; });
   var got = all.filter(function (a) { return a.earned; }).length;
-  return "You have earned " + got + " of " + all.length + " achievements.";
+  return "You have earned " + got + " of " + all.length + (course === "typing" ? " Typing Course achievements." : " achievements.");
+};
+
+// The achievements of one course, earned ones first.
+var courseAchievements = function (state, course) {
+  var all = computeAchievements(state).filter(function (a) { return a.course === course; });
+  return all.filter(function (a) { return a.earned; }).concat(all.filter(function (a) { return !a.earned; }));
 };
 
 // One line per achievement, for lists read by screen readers.
@@ -142,7 +183,7 @@ var achievementLine = function (a) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     computeAchievements: computeAchievements, earnedAchievementIds: earnedAchievementIds, newAchievements: newAchievements,
-    achievementMessage: achievementMessage, achievementSummary: achievementSummary, achievementLine: achievementLine,
+    achievementMessage: achievementMessage, achievementSummary: achievementSummary, achievementLine: achievementLine, courseAchievements: courseAchievements,
     ACH_MAX_REAL_WPM: ACH_MAX_REAL_WPM
   };
 }

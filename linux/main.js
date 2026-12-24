@@ -34,7 +34,7 @@ const NS = (0, eval)(
   "\n;({ LEVELS, MODULES, IT_QUESTIONS, TRANSLATOR_ITEMS, LAB_TASKS, FLASHCARDS, getModule, checkLabCommand, computeProgress, SOUND_NAMES, makeSound, wavBytes, " +
   "newProgress, hasProgress, pickProgress, applyProgress, mergeProgress, fixAccounts, learnerNames, findLearner, needsPassword, checkPassword, createLearner, changePassword, makeBackup, readBackup, backupFileName, spokenTime, SIGN_IN_DEFAULTS, progressKey, saveNotice, betterTyping, " +
   "KEY_GROUPS, KEYS, TOUR_ORDER, TYPING_DRILLS, findKeyByHardware, getKey, getDrill, describeKey, tourPrompt, scoreTyping, typingFeedback, TYPING_QUIZZES, makeTypingQuiz, gradeTypingRound, quizStars, typingQuizSummary, typingQuizRoundText, betterQuiz, SENTENCE_LESSONS, PRACTICE_SETS, getPracticeSet, practiceSetOf, nextPracticeItem, " +
-  "computeAchievements, earnedAchievementIds, newAchievements, achievementMessage, achievementSummary, achievementLine })"
+  "computeAchievements, earnedAchievementIds, newAchievements, achievementMessage, achievementSummary, achievementLine, courseAchievements })"
 );
 
 if (ARGV.indexOf("--headless-check") !== -1) {
@@ -370,7 +370,7 @@ class AcademyWin {
     check(this.tquiz && this.tquiz.rounds.length === 10 && this.tquizPromptLbl.get_text().indexOf("Round 1 of 10") === 0, "typing quiz starts at round 1 of 10");
     for (let i = 0; i < 10; i++) this.submitTypingQuiz(this.tquiz.rounds[this.tquiz.index].answer);
     check(this.data.typingQuizBest["tq-keys"].stars === 3 && this.tquizResultLbl.get_text().indexOf("Three stars") !== -1, "all 10 right gives three stars and saves the best");
-    check(this.lastAchievement.indexOf("Three Stars") !== -1 && this.lastAchievement.indexOf("Quiz Typist") !== -1, "typing quiz achievements unlock: " + this.lastAchievement);
+    check(this.lastAchievement.indexOf("Three Stars") !== -1 && this.lastAchievement.indexOf("Quiz Typist") !== -1 && this.lastAchievement.indexOf("Key Hunter") !== -1, "typing quiz achievements unlock: " + this.lastAchievement);
     this.tquizCombo.set_active_id("tq-fix");
     this.startTypingQuiz();
     const ans = this.tquiz.rounds[0].answer;
@@ -381,6 +381,10 @@ class AcademyWin {
     check(this.tquiz.score > 0 && this.tquiz.score <= 18, "a right answer earns points");
     this.stopTypingQuiz();
     check(this.tquiz === null && this.btnTquizStart.get_sensitive(), "Stop Quiz ends the quiz");
+    this.refreshKeyboardTab();
+    const typingCount = NS.computeAchievements({}).filter(a => a.course === "typing").length;
+    check(this.tachList.get_children().length === typingCount && /^You have earned \d+ of \d+ Typing Course achievements\.$/.test(this.tachSummaryLbl.get_text()), "Keyboard page lists the Typing Course achievements");
+    check(this.tachList.get_children()[0].get_child().get_text().indexOf("★ Earned:") === 0, "earned typing achievements come first");
     this.notebook.set_current_page(0);
     print("SELFTEST " + (out.some(l => l.startsWith("FAIL")) ? "FAILED" : "PASSED") + "\n" + out.join("\n"));
     this.quit();
@@ -1210,6 +1214,7 @@ class AcademyWin {
       this.audio.play("module_complete");
       this.say(msg, false);
       if (this.achList) this.refreshProgressTab();
+      this.refreshTypingAchievements();
       return GLib.SOURCE_REMOVE;
     });
   }
@@ -1467,10 +1472,33 @@ class AcademyWin {
     this.fillTypingQuizCombo();
     this.setTypingQuizActive(false);
 
+    // Typing Course Achievements
+    const ta = this.mkSection(box, "Typing Course Achievements");
+    this.tachSummaryLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    ta.pack_start(this.tachSummaryLbl, false, false, 0);
+    this.tachList = new Gtk.ListBox();
+    this.tachList.set_selection_mode(Gtk.SelectionMode.NONE);
+    accName(this.tachList, "Typing Course achievements", "Earned achievements come first. Use the arrow keys to read each one.");
+    ta.pack_start(this.tachList, false, false, 0);
+
     this.fillDrillCombo();
     const scroll = new Gtk.ScrolledWindow({ hscrollbar_policy: Gtk.PolicyType.NEVER });
     scroll.add(box);
     return scroll;
+  }
+
+  refreshTypingAchievements() {
+    if (!this.tachList) return;
+    this.tachSummaryLbl.set_text(NS.achievementSummary(this.data, "typing"));
+    for (const ch of this.tachList.get_children()) this.tachList.remove(ch);
+    for (const a of NS.courseAchievements(this.data, "typing")) {
+      const text = NS.achievementLine(a);
+      const row = new Gtk.ListBoxRow();
+      row.add(new Gtk.Label({ label: (a.earned ? "★ " : "") + text, xalign: 0, wrap: true, margin: 4 }));
+      accName(row, text, a.group);
+      this.tachList.add(row);
+    }
+    this.tachList.show_all();
   }
 
   fillTypingQuizCombo() {
@@ -1594,6 +1622,7 @@ class AcademyWin {
     this.tourLbl.set_text(`You have found ${found} of ${NS.KEYS.length} keys. ` +
       (next === -1 ? "You found every key. Start the tour over to practice again." : `The tour continues with ${NS.getKey(NS.TOUR_ORDER[next]).name}.`));
     if (withDrills) { this.fillDrillCombo(); this.fillTypingQuizCombo(); }
+    this.refreshTypingAchievements();
     if (!this.kbMode && !this.kbInfoLbl.get_text()) this.kbInfoLbl.set_text("Start the Key Explorer or the Guided Tour, or pick a typing drill below.");
   }
 

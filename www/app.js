@@ -112,6 +112,10 @@
         playSound("module_complete");
         announce(ach, "success");
         if (state.view === "progress") render();
+        else if (state.view === "keyboard" && !kb.mode) {
+          var t = document.getElementById("tach-summary");
+          if (t) t.textContent = achievementSummary(state, "typing");
+        }
       }, msg ? 3200 : 1500);
     }
     if (!msg) return;
@@ -1474,6 +1478,20 @@
     ]));
 
     renderTypingQuiz(main);
+    renderTypingAchievements(main);
+  }
+
+  function renderTypingAchievements(main) {
+    main.appendChild(el("section", { class: "card", "aria-labelledby": "tach-title" }, [
+      el("h3", { id: "tach-title", text: "Typing Course Achievements" }),
+      el("p", { id: "tach-summary", text: achievementSummary(state, "typing") }),
+      el("ul", { id: "tach-list", class: "ach-list" }, courseAchievements(state, "typing").map(function (a) {
+        return el("li", { class: a.earned ? "ach earned" : "ach" }, [
+          el("span", { class: a.earned ? "badge done" : "badge", text: a.earned ? "Earned" : "Not yet" }),
+          el("span", { text: " " + achievementLine(a).replace(/^(Earned|Not yet): /, "") })
+        ]);
+      }))
+    ]));
   }
 
   // ---- Typing Quizzes ----
