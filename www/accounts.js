@@ -5,7 +5,8 @@
 // A password keeps other people on the same device out of a learner's progress. It is
 // stored only as a salted SHA-256 fingerprint, never as plain text.
 
-var PROGRESS_KEYS = ["learnerName", "completedLectures", "quizScores", "completedLabs", "practicedTranslator", "completedDecks", "itBestScore"];
+// typingScores: { drillId: { wpm, accuracy } } and keysFound: { keyId: true } were added in 1.2.0.
+var PROGRESS_KEYS = ["learnerName", "completedLectures", "quizScores", "completedLabs", "practicedTranslator", "completedDecks", "itBestScore", "typingScores", "keysFound"];
 var LEARNER_NAME_MAX = 40;
 var BACKUP_KIND = "sona-computer-academy-progress";
 
@@ -58,12 +59,12 @@ function sha256Hex(text) {
 }
 
 function newProgress(name) {
-  return { learnerName: name || "", completedLectures: {}, quizScores: {}, completedLabs: {}, practicedTranslator: {}, completedDecks: {}, itBestScore: 0 };
+  return { learnerName: name || "", completedLectures: {}, quizScores: {}, completedLabs: {}, practicedTranslator: {}, completedDecks: {}, itBestScore: 0, typingScores: {}, keysFound: {} };
 }
 
 function hasProgress(obj) {
   if (!obj) return false;
-  return ["completedLectures", "quizScores", "completedLabs", "practicedTranslator", "completedDecks"].some(function (k) {
+  return ["completedLectures", "quizScores", "completedLabs", "practicedTranslator", "completedDecks", "typingScores", "keysFound"].some(function (k) {
     return obj[k] && typeof obj[k] === "object" && Object.keys(obj[k]).length > 0;
   }) || Number(obj.itBestScore) > 0;
 }
@@ -88,17 +89,29 @@ function applyProgress(target, progress, fallbackName) {
   return target;
 }
 
+// The better of two typing results: higher accuracy first, then more words per minute.
+function betterTyping(a, b) {
+  if (!a || typeof a !== "object") return b ? { wpm: Number(b.wpm) || 0, accuracy: Number(b.accuracy) || 0 } : a;
+  if (!b || typeof b !== "object") return a;
+  var aa = Number(a.accuracy) || 0, ba = Number(b.accuracy) || 0;
+  if (ba > aa || (ba === aa && (Number(b.wpm) || 0) > (Number(a.wpm) || 0))) return { wpm: Number(b.wpm) || 0, accuracy: ba };
+  return { wpm: Number(a.wpm) || 0, accuracy: aa };
+}
+
 // Keep everything from both: finished stays finished, the best score wins.
 function mergeProgress(a, b) {
   var out = pickProgress(a);
   var other = pickProgress(b);
-  ["completedLectures", "completedLabs", "practicedTranslator", "completedDecks"].forEach(function (k) {
+  ["completedLectures", "completedLabs", "practicedTranslator", "completedDecks", "keysFound"].forEach(function (k) {
     Object.keys(other[k]).forEach(function (id) { if (other[k][id]) out[k][id] = other[k][id]; });
   });
   Object.keys(other.quizScores).forEach(function (id) {
     out.quizScores[id] = Math.max(Number(out.quizScores[id]) || 0, Number(other.quizScores[id]) || 0);
   });
   out.itBestScore = Math.max(out.itBestScore, other.itBestScore);
+  Object.keys(other.typingScores).forEach(function (id) {
+    out.typingScores[id] = betterTyping(out.typingScores[id], other.typingScores[id]);
+  });
   if (!out.learnerName) out.learnerName = other.learnerName;
   return out;
 }
@@ -273,6 +286,7 @@ if (typeof module !== "undefined" && module.exports) {
     spokenTime: spokenTime,
     SIGN_IN_DEFAULTS: SIGN_IN_DEFAULTS,
     progressKey: progressKey,
+    betterTyping: betterTyping,
     saveNotice: saveNotice
   };
 }

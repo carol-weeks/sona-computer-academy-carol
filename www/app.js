@@ -25,6 +25,8 @@
     practicedTranslator: {},
     completedDecks: {},
     itBestScore: 0,
+    typingScores: {},
+    keysFound: {},
     learners: {},
     current: null,
     lastSaved: "",
@@ -37,7 +39,8 @@
       rate: 1.0,
       askAtStart: false,
       remindGuest: true,
-      sayWhenSaved: false
+      sayWhenSaved: false,
+      keyVoice: false
     }
   };
 
@@ -1239,6 +1242,196 @@
     main.appendChild(card);
   }
 
+  // ---- Keyboard: Key Explorer, Guided Keyboard Tour, Typing Practice ----
+  var kb = { mode: null, escAt: 0, tourIdx: 0, drillId: TYPING_DRILLS[0].id, drillStart: 0, result: "" };
+
+  function kbSay(text, tone, sound) {
+    var info = document.getElementById("kb-info");
+    if (info) info.textContent = text;
+    announce(text, tone);
+    if (sound) playSound(sound);
+    if (state.settings.keyVoice) speakText(text);
+  }
+
+  function kbFound(k) {
+    if (!k) return;
+    state.keysFound = state.keysFound || {};
+    if (!state.keysFound[k.id]) { state.keysFound[k.id] = true; saveState(); }
+  }
+
+  function kbTourText() {
+    var found = state.keysFound || {};
+    var count = KEYS.filter(function (k) { return found[k.id]; }).length;
+    var next = -1;
+    for (var i = 0; i < TOUR_ORDER.length; i++) { if (!found[TOUR_ORDER[i]]) { next = i; break; } }
+    return "You have found " + count + " of " + KEYS.length + " keys. " +
+      (next === -1 ? "You found every key. Start the tour over to practice again." : "The tour continues with " + getKey(TOUR_ORDER[next]).name + ".");
+  }
+
+  function kbStart(mode, over) {
+    kb.mode = mode;
+    kb.escAt = 0;
+    var cap = document.getElementById("kb-capture");
+    if (cap) cap.focus();
+    if (mode === "tour") {
+      var found = state.keysFound || {};
+      kb.tourIdx = 0;
+      if (!over) { for (var i = 0; i < TOUR_ORDER.length; i++) { if (!found[TOUR_ORDER[i]]) { kb.tourIdx = i; break; } } }
+      kbSay("Guided Keyboard Tour. I will name each key and where it is; press it to go on. Press Escape then Space to skip a key, or Escape twice to stop. " + tourPrompt(kb.tourIdx), "", "nav");
+    } else {
+      kbSay("Key Explorer is on. Press any key to hear about it. Press Escape twice to stop.", "", "nav");
+    }
+  }
+
+  function kbStop(msg) {
+    var was = kb.mode;
+    kb.mode = null;
+    saveState();
+    var t = document.getElementById("kb-tour-status");
+    if (t) t.textContent = kbTourText();
+    kbSay(msg || (was === "tour" ? "Guided Tour stopped. Your place is saved; press Start Guided Tour to go on." : "Key Explorer stopped."), "", "nav");
+    var b = document.getElementById(was === "tour" ? "kb-btn-tour" : "kb-btn-explore");
+    if (b) b.focus();
+  }
+
+  function kbTourNext(before, sound) {
+    kb.tourIdx++;
+    var t = document.getElementById("kb-tour-status");
+    if (kb.tourIdx >= TOUR_ORDER.length) {
+      kb.mode = null;
+      saveState();
+      if (t) t.textContent = kbTourText();
+      kbSay(before + "You finished the Guided Keyboard Tour and met every key on the keyboard. Well done!", "success", "course_complete");
+      return;
+    }
+    if (t) t.textContent = kbTourText();
+    kbSay(before + tourPrompt(kb.tourIdx), "", sound || "nav");
+  }
+
+  function modsText(ev, k) {
+    if (!k || k.group === "modifiers" || /shift|caps/.test(k.id)) return "";
+    var parts = [];
+    if (ev.ctrlKey) parts.push("Control");
+    if (ev.altKey) parts.push("Alt");
+    if (ev.shiftKey) parts.push("Shift");
+    return parts.length ? "You held " + parts.join(" and ") + " with it. " : "";
+  }
+
+  function kbKey(ev) {
+    if (!kb.mode) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.repeat) return;
+    var k = findKeyByCode(ev.code);
+    var isEsc = !!k && k.id === "key-escape";
+    var now = Date.now();
+    if (kb.mode === "explore") {
+      if (isEsc && kb.escAt && now - kb.escAt < 2000) { kb.escAt = 0; kbStop(); return; }
+      kb.escAt = isEsc ? now : 0;
+      kbFound(k);
+      kbSay(modsText(ev, k) + describeKey(k) + (isEsc ? " Press Escape again to stop the Key Explorer." : ""), "", "nav");
+      return;
+    }
+    var target = getKey(TOUR_ORDER[kb.tourIdx]);
+    if (kb.escAt) {
+      kb.escAt = 0;
+      if (isEsc) { kbStop(); return; }
+      if (k && k.id === "key-space") { kbTourNext("Skipped " + target.name + ". "); return; }
+    }
+    if (k && k.id === target.id) {
+      kbFound(k);
+      kbTourNext("Yes, that is " + k.name + ". " + k.does + " " + k.why + " ", "correct");
+      return;
+    }
+    if (isEsc) {
+      kb.escAt = now;
+      kbSay("Escape. Press Escape again to stop the tour, or Space to skip " + target.name + ". Any other key goes on.", "", "nav");
+      return;
+    }
+    kbSay("That was " + (k ? k.name : "a key that is not in the guide") + ". Try again: find " + target.name + ". " + target.where, "warn", "wrong");
+  }
+
+  function renderKeyboard(main) {
+    var found = state.keysFound || {};
+    var cap = el("div", {
+      id: "kb-capture", class: "kb-capture", tabindex: "0", role: "application",
+      "aria-label": "Key area. While the Key Explorer or the Guided Tour is on, press keys here. Press Escape twice to stop.",
+      "aria-describedby": "kb-info"
+    }, [el("p", { id: "kb-info", text: kb.mode ? "Press a key." : "Start the Key Explorer or the Guided Tour, then press keys here." })]);
+    cap.addEventListener("keydown", kbKey);
+
+    var voice = el("input", { type: "checkbox", id: "kb-voice" });
+    voice.checked = !!state.settings.keyVoice;
+    voice.addEventListener("change", function () { state.settings.keyVoice = voice.checked; saveState(); announce("App voice " + (voice.checked ? "on." : "off.")); });
+
+    main.appendChild(el("section", { class: "card" }, [
+      el("h2", { text: "Keyboard: Hear Every Key and Practice Typing" }),
+      el("p", { text: "This page goes with the Typing and Keyboard Course. While the Key Explorer or the Guided Tour is on, the key area hears every key, so Tab does not move away. Press Escape twice to stop. Your screen reader may say the key too, and it may keep a few keys, like Insert, for itself. Some keys, like the Windows key, may be taken by the system. Keys are described for a standard US keyboard." }),
+      el("div", { class: "check-row" }, [voice, el("label", { for: "kb-voice", text: "Also speak with the app's own voice (turn this on if you do not use a screen reader)" })]),
+      cap
+    ]));
+
+    main.appendChild(el("section", { class: "card" }, [
+      el("h3", { text: "Key Explorer" }),
+      el("p", { text: "Press any key to hear its name, where it is, what it does, and why it matters." }),
+      el("div", { class: "btn-row" }, [el("button", { type: "button", id: "kb-btn-explore", class: "btn-primary", text: "Start Key Explorer", onClick: function () { kbStart("explore"); } })])
+    ]));
+
+    main.appendChild(el("section", { class: "card" }, [
+      el("h3", { text: "Guided Keyboard Tour" }),
+      el("p", { id: "kb-tour-status", text: kbTourText() }),
+      el("div", { class: "btn-row" }, [
+        el("button", { type: "button", id: "kb-btn-tour", class: "btn-primary", text: "Start Guided Tour", onClick: function () { kbStart("tour", false); } }),
+        el("button", { type: "button", class: "btn-secondary", text: "Start the Tour Over", onClick: function () { kbStart("tour", true); } })
+      ])
+    ]));
+
+    var drill = getDrill(kb.drillId) || TYPING_DRILLS[0];
+    var sel = el("select", { id: "kb-drill" }, TYPING_DRILLS.map(function (d) {
+      var best = (state.typingScores || {})[d.id];
+      return el("option", { value: d.id, text: d.title + " (" + d.level + ")" + (best ? ", best " + best.accuracy + "%, " + best.wpm + " words a minute" : "") });
+    }));
+    sel.value = drill.id;
+    sel.addEventListener("change", function () { kb.drillId = sel.value; kb.result = ""; kb.drillStart = 0; render(); focusId("kb-drill"); });
+    var input = el("input", { type: "text", id: "kb-typed", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+    input.addEventListener("input", function () { if (!kb.drillStart && input.value) kb.drillStart = Date.now(); });
+    var check = function () {
+      if (!input.value.trim()) { kbSay("Type the line first. Press Hear the Line to hear it again.", "warn", "wrong"); input.focus(); return; }
+      var secs = kb.drillStart ? (Date.now() - kb.drillStart) / 1000 : 1;
+      var r = scoreTyping(drill.text, input.value, secs);
+      state.typingScores = state.typingScores || {};
+      var old = state.typingScores[drill.id];
+      state.typingScores[drill.id] = betterTyping(old, { wpm: r.wpm, accuracy: r.accuracy });
+      var best = state.typingScores[drill.id];
+      var newBest = !old || best.accuracy !== old.accuracy || best.wpm !== old.wpm;
+      saveState();
+      kb.result = typingFeedback(drill.text, input.value, r) + (newBest ? " That is your best on this drill." : "");
+      kb.drillStart = 0;
+      render();
+      focusId("kb-typed");
+      kbSay(kb.result, r.accuracy >= 90 ? "success" : "warn", r.perfect ? "task_complete" : (r.accuracy >= 90 ? "correct" : "wrong"));
+    };
+    input.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); check(); } });
+
+    main.appendChild(el("section", { class: "card" }, [
+      el("h3", { text: "Typing Practice" }),
+      el("div", { class: "field-row" }, [el("label", { for: "kb-drill", text: "Drill:" }), sel]),
+      el("p", { id: "kb-line", class: "code-box", text: "Line to type: " + drill.text }),
+      el("div", { class: "field-row" }, [el("label", { for: "kb-typed", text: "Type the line here, then press Enter:" }), input]),
+      el("div", { class: "btn-row" }, [
+        el("button", { type: "button", class: "btn-secondary", text: "Hear the Line", onClick: function () { speakText("Type: " + drill.spoken); announce("Type: " + drill.spoken); input.focus(); } }),
+        el("button", { type: "button", class: "btn-primary", text: "Check My Typing", onClick: check }),
+        el("button", { type: "button", class: "btn-secondary", text: "Next Drill", onClick: function () {
+          var i = TYPING_DRILLS.indexOf(drill);
+          kb.drillId = TYPING_DRILLS[(i + 1) % TYPING_DRILLS.length].id; kb.result = ""; kb.drillStart = 0;
+          render(); focusId("kb-typed");
+          announce("Next drill: " + getDrill(kb.drillId).title + ". Type: " + getDrill(kb.drillId).spoken);
+        } })
+      ]),
+      kb.result ? el("p", { id: "kb-result", class: "banner", text: kb.result }) : null
+    ]));
+  }
+
   // ---- Sign In and Save ----
   function field(id, labelText, type, extra) {
     var input = el("input", Object.assign({ id: id, type: type || "text", autocomplete: "off" }, extra || {}));
@@ -1442,6 +1635,7 @@
     else if (state.view === "exam") renderExam(main);
     else if (state.view === "progress") renderProgress(main);
     else if (state.view === "account") renderAccount(main);
+    else if (state.view === "keyboard") renderKeyboard(main);
     else renderSettings(main);
   }
 

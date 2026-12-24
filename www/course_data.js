@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Full curriculum for Sona Computer Academy:
-// 20 modules (including the Linux Course and the Mac Course), 60 lectures,
-// 120 module quiz questions, 36 IT exam questions, 32 translator items,
-// 16 Command Lab tasks, and 44 flashcards.
+// 28 modules (including the Linux, Mac, Screen Reader, and Typing courses), 84 lectures,
+// 168 module quiz questions, 36 IT exam questions, 32 translator items,
+// 16 Command Lab tasks, and 52 flashcards. The keyboard guide is in keyboard.js.
 
 var LEVELS = [
   { id: "basic", name: "Level 1: Basic Foundations", summary: "Hardware, running Windows, and running Linux & Sona OS from scratch." },
@@ -1435,6 +1435,533 @@ FLASHCARDS.push(
   { id: "fc-42", deck: "Mac Course", front: "Spotlight and Force Quit", back: "Command+Space opens Spotlight. Command+Option+Escape opens Force Quit. Command+Q quits an app." },
   { id: "fc-43", deck: "Mac Course", front: "Homebrew", back: "brew install for tools, brew install --cask for apps, brew update && brew upgrade to update everything." },
   { id: "fc-44", deck: "Mac Course", front: "Time Machine", back: "Hourly backups to an external drive. tmutil startbackup starts one now; tmutil listbackups lists them." }
+);
+
+// ---- Screen Reader Course and Typing and Keyboard Course (added in 1.2.0) ----
+// 8 modules, 24 lectures, 48 quiz questions, and 8 flashcards. The Typing course goes with
+// the Keyboard page (Key Explorer, Guided Keyboard Tour, Typing Practice) in keyboard.js.
+
+LEVELS.push(
+  { id: "screen-readers", name: "Screen Reader Course: Every Kind of Screen Reader", summary: "How screen readers work, and how to use NVDA, JAWS, Narrator, VoiceOver on the Mac and iPhone, TalkBack, Orca, Linda, ChromeVox, and braille displays." },
+  { id: "typing", name: "Typing and Keyboard Course: Every Key Explained", summary: "Touch typing from the home row out, every key on the keyboard and why it matters, and the shortcuts that save time. Use the Keyboard page to hear any key and practice." }
+);
+
+MODULES.push(
+  {
+    id: "sr-basics",
+    number: 21,
+    level: "screen-readers",
+    platform: "Cross-Platform",
+    title: "Screen Reader Course 1: How Screen Readers Work",
+    summary: "What a screen reader does, speech voices and braille, and the big ideas shared by every screen reader: browse mode, focus mode, and reading commands.",
+    lectures: [
+      {
+        id: "sr-basics-1",
+        title: "What a Screen Reader Does",
+        duration: "6 min",
+        body: "A screen reader is a program that turns what is on the screen into speech or braille. It does not look at pictures of the screen the way eyes do. Instead, each app tells the operating system what is in its window: a button named Save, a check box that is ticked, a heading, a link, or a line of text. This information travels through an accessibility interface: UI Automation and IAccessible2 on Windows, AT-SPI on Linux and Sona, the Accessibility API on the Mac and iPhone, and the Accessibility framework on Android.\n\nThe screen reader listens to that information and tells you where the focus is and what changed. When an app is built well, every control has a name, a role, and a state. When it is not, you hear things like unlabeled button. That is why accessible design matters so much. Screen readers also let you read the whole screen without moving the focus, so you can explore before you act. Every major system now has at least one screen reader built in or free to download.",
+        takeaways: [
+          "Screen readers turn app information into speech or braille through an accessibility interface.",
+          "Good controls have a name, a role (button, link, check box), and a state (ticked, expanded).",
+          "Unlabeled buttons are an app problem, not a user mistake."
+        ],
+        commands: [
+          { label: "Turn the built-in screen reader on or off", windows: "Ctrl+Win+Enter (Narrator)", linux: "Super+Alt+S (Orca on GNOME)", sona: "Linda starts at login (check with sona-reader)", mac: "Command+F5 (VoiceOver)" },
+          { label: "Stop speech right now", windows: "Ctrl (NVDA, JAWS, Narrator)", linux: "Ctrl (Orca)", sona: "Ctrl (Linda)", mac: "Control (VoiceOver)" }
+        ]
+      },
+      {
+        id: "sr-basics-2",
+        title: "Voices, Speech Rate, and Braille Displays",
+        duration: "7 min",
+        body: "A screen reader needs a voice, called a speech synthesizer. Some voices, like eSpeak NG, sound robotic but stay clear at very fast speeds and speak many languages. Others, like RHVoice, Microsoft's natural voices, Apple's Siri voices, and neural voices such as Piper, sound more human. Many experienced users speed speech up a lot over time, because it saves hours. Change one setting at a time: rate, pitch, volume, and how much punctuation is spoken.\n\nA refreshable braille display is a device with a row of cells, usually 14 to 80, where small pins rise and fall to form braille characters. It connects by USB or Bluetooth. Routing buttons above each cell move the cursor to that spot, and navigation keys pan along the line. Braille can be uncontracted, spelling every letter, or contracted, which uses short forms; Unified English Braille (UEB) is the standard in most English-speaking countries. Braille is essential for deafblind users and very helpful for spelling, coding, and proofreading. NVDA, JAWS, Narrator, VoiceOver, TalkBack, and Orca with BRLTTY all support braille displays.",
+        takeaways: [
+          "Robotic voices like eSpeak NG stay clear at high speed; natural voices are easier for beginners.",
+          "Braille displays raise pins in cells; routing buttons move the cursor to a cell.",
+          "Contracted braille uses short forms; Unified English Braille is the common standard."
+        ],
+        commands: [
+          { label: "Test speech without the screen reader", windows: "PowerShell: Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('hello')", linux: "spd-say \"hello\"", sona: "spd-say \"hello\"", mac: "say \"hello\"" },
+          { label: "Make speech faster", windows: "NVDA: NVDA+Ctrl+Up Arrow when Rate is chosen in the settings ring", linux: "Orca preferences: Orca+Space, Voice", sona: "Linda settings (NVDA-style speech settings)", mac: "VoiceOver: VO+Command+Right Arrow to choose Rate, then VO+Command+Up Arrow" }
+        ]
+      },
+      {
+        id: "sr-basics-3",
+        title: "Browse Mode, Focus Mode, and Reading Commands",
+        duration: "7 min",
+        body: "On web pages and documents, most screen readers use two modes. In browse mode (also called virtual cursor or scan mode), single letters become quick navigation keys: H jumps to the next heading, K to the next link, and so on, and the arrow keys read line by line. In focus mode (also called forms mode), keys go straight to the control, so you can type in an edit box. NVDA and Linda switch with NVDA+Space; JAWS changes automatically or with Enter on an edit field; Narrator uses Caps Lock+Space for scan mode.\n\nEvery screen reader also has reading commands: read the current line, word, or character, read everything from here (Say All), and spell a word. Learning to read by heading is the biggest time saver on the web, because good pages put a heading above each section. Lists of elements show all headings, links, or form fields at once so you can jump to one. When you are unsure what a key does, turn on keyboard help (NVDA+1 in NVDA, Insert+1 in JAWS, Orca+H in Orca, VO+K on the Mac) and press keys to hear what they do without doing them.",
+        takeaways: [
+          "Browse mode turns letters into quick keys; focus mode sends keys to the control for typing.",
+          "Navigating by heading (H) is the fastest way to skim a web page.",
+          "Keyboard help modes (NVDA+1, Insert+1, Orca+H, VO+K) are safe ways to learn keys."
+        ],
+        commands: [
+          { label: "Turn on keyboard help", windows: "NVDA+1 (NVDA) / Insert+1 (JAWS)", linux: "Orca+H (Orca learn mode)", sona: "NVDA+1 style input help in Linda", mac: "VO+K (VoiceOver keyboard help)" },
+          { label: "Read everything from here (Say All)", windows: "NVDA+Down Arrow (NVDA) / Insert+Down Arrow (JAWS)", linux: "Orca: Number Pad Plus (desktop) or Orca+Semicolon (laptop)", sona: "Linda: NVDA+Down Arrow style Say All", mac: "VO+A" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "srb-q1", q: "How does a screen reader learn what is in an app's window?", choices: ["It takes photos with the webcam", "Through an accessibility interface that apps report to", "It guesses from the sound card", "From the printer"], answer: 1, explain: "Apps report names, roles, and states through interfaces like UI Automation, AT-SPI, and the Accessibility API." },
+      { id: "srb-q2", q: "What three things should every control report?", choices: ["Color, size, and font", "Name, role, and state", "Price, date, and author", "Speed, pitch, and volume"], answer: 1, explain: "A name (Save), a role (button), and a state (pressed, ticked) make a control understandable." },
+      { id: "srb-q3", q: "What do routing buttons on a braille display do?", choices: ["Turn the display off", "Move the cursor to the cell above the button", "Change the voice", "Print the page"], answer: 1, explain: "Each routing button moves the cursor to the character in its cell." },
+      { id: "srb-q4", q: "Why do many experienced users like eSpeak NG?", choices: ["It sounds the most human", "It stays clear at very fast speech rates", "It only works on phones", "It costs the most"], answer: 1, explain: "Formant voices like eSpeak NG stay crisp at high speed and support many languages." },
+      { id: "srb-q5", q: "In browse mode on a web page, what does the H key usually do?", choices: ["Opens help", "Moves to the next heading", "Types the letter h into the page", "Goes home"], answer: 1, explain: "In browse mode, H is the quick key for the next heading." },
+      { id: "srb-q6", q: "Which key turns on NVDA's input help, where keys are explained but not run?", choices: ["NVDA+1", "Alt+F4", "Ctrl+Z", "F5"], answer: 0, explain: "NVDA+1 toggles input help; press it again to turn it off." }
+    ]
+  },
+  {
+    id: "sr-windows",
+    number: 22,
+    level: "screen-readers",
+    platform: "Windows",
+    title: "Screen Reader Course 2: NVDA, JAWS, and Narrator on Windows",
+    summary: "The three main Windows screen readers: free NVDA, paid JAWS, and built-in Narrator, with the keys you need for each.",
+    lectures: [
+      {
+        id: "sr-windows-1",
+        title: "NVDA: The Free and Open Source Screen Reader",
+        duration: "7 min",
+        body: "NVDA, NonVisual Desktop Access, is a free and open source screen reader for Windows made by NV Access, a charity founded by two blind developers. You can install it or run a portable copy from a USB stick. The NVDA key is Insert on the desktop layout; you can also choose Caps Lock, which suits laptops. If the desktop shortcut was made at install, Control+Alt+N starts it, and NVDA+Q quits.\n\nNVDA+N opens the NVDA menu with Preferences, Tools, and Help. NVDA+Space switches between browse and focus mode, NVDA+F7 opens the Elements List of links, headings, and landmarks, NVDA+T reads the window title, and NVDA+Tab reads the focused control again. NVDA+F2 passes the next key straight to the app. Speech Viewer, in the Tools menu, shows everything NVDA says as text, which is great for sighted helpers. Add-ons from the Add-on Store add voices and features. Sona's Linda uses NVDA-style keys, so NVDA skills carry over to Sona.",
+        takeaways: [
+          "NVDA is free and open source; the NVDA key is Insert, or Caps Lock on the laptop layout.",
+          "NVDA+N opens the menu, NVDA+Space toggles modes, NVDA+F7 lists elements, NVDA+Q quits.",
+          "Linda on Sona uses NVDA-style keys, so the same habits work on both."
+        ],
+        commands: [
+          { label: "Start NVDA", windows: "Ctrl+Alt+N", linux: "(Windows only; use Orca)", sona: "(Linda is already running)", mac: "(Windows only; use VoiceOver)" },
+          { label: "Open the list of headings and links", windows: "NVDA+F7", linux: "Alt+Shift+H (Orca headings list)", sona: "Linda: NVDA-style browse keys (H, K)", mac: "VO+U (Rotor)" }
+        ]
+      },
+      {
+        id: "sr-windows-2",
+        title: "JAWS: Job Access With Speech",
+        duration: "7 min",
+        body: "JAWS, Job Access With Speech, from Freedom Scientific (part of Vispero), is a paid Windows screen reader used widely in workplaces and schools. Without a license it runs in a demo mode for about 40 minutes at a time, which is enough to practice. The JAWS key is Insert, or Caps Lock in the laptop layout. Insert+J opens the JAWS window with settings and help.\n\nJAWS uses the virtual PC cursor on web pages, much like NVDA's browse mode; Insert+Z turns it off and on. It switches into forms mode by itself when you move into an edit field and press Enter. Insert+F6 lists headings, Insert+F7 lists links, and Insert+F5 lists form fields. Insert+T reads the title, Insert+Down Arrow reads everything, and Insert+3 passes the next key to the app. When you are lost, Insert+F1 explains where you are and Insert+H lists the hot keys of the current app. Many workplace programs come with JAWS scripts that make them easier to use.",
+        takeaways: [
+          "JAWS is paid, with a 40-minute demo mode; the JAWS key is Insert or Caps Lock.",
+          "Insert+F6 headings, Insert+F7 links, Insert+F5 form fields; Insert+Z toggles the virtual cursor.",
+          "Insert+F1 explains where you are and Insert+H lists the app's hot keys."
+        ],
+        commands: [
+          { label: "Get help for where you are", windows: "Insert+F1 (JAWS) / NVDA+1 then keys (NVDA)", linux: "Orca+H (learn mode)", sona: "NVDA-style input help in Linda", mac: "VO+H (Help menu)" },
+          { label: "Pass the next key to the app", windows: "Insert+3 (JAWS) / NVDA+F2 (NVDA)", linux: "Orca+BackSpace (bypass mode)", sona: "NVDA+F2 style pass-through in Linda", mac: "VO+Tab" }
+        ]
+      },
+      {
+        id: "sr-windows-3",
+        title: "Narrator: Built Into Every Windows Computer",
+        duration: "6 min",
+        body: "Narrator comes with every copy of Windows, so it works on any Windows computer, even one you have never used before. Control+Windows+Enter turns it on and off, and you can also turn it on at the sign-in screen. The Narrator key is Caps Lock or Insert. Narrator+F1 shows the full list of commands, and Windows+Control+N opens Narrator settings, where you choose voices, speed, and the keyboard layout.\n\nCaps Lock+Space turns scan mode on and off; in scan mode, H moves by headings, K by links, and the arrows read line by line, the same ideas as NVDA and JAWS. Narrator works well with Microsoft Edge, Office, and Windows settings, and newer versions use Microsoft's natural voices, which sound very human. Even if you use NVDA or JAWS every day, knowing Narrator means you can always set up or fix a Windows computer, because it is there from the first screen of installation.",
+        takeaways: [
+          "Control+Windows+Enter starts Narrator on any Windows computer, even at sign-in.",
+          "The Narrator key is Caps Lock or Insert; Narrator+F1 lists all commands.",
+          "Caps Lock+Space toggles scan mode, which works like browse mode."
+        ],
+        commands: [
+          { label: "Open screen reader settings", windows: "Win+Ctrl+N (Narrator) / NVDA+N (NVDA)", linux: "Orca+Space", sona: "Sona Manager or Linda settings", mac: "VO+F8 (VoiceOver Utility)" },
+          { label: "Switch scan or browse mode", windows: "Caps Lock+Space (Narrator) / NVDA+Space (NVDA)", linux: "Orca+Z toggles structural navigation keys", sona: "NVDA+Space style in Linda", mac: "VO+Shift+Down Arrow to interact with a web area" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "srw-q1", q: "Which Windows screen reader is free and open source?", choices: ["JAWS", "NVDA", "ZoomText", "Dragon"], answer: 1, explain: "NVDA from NV Access is free and open source." },
+      { id: "srw-q2", q: "Which key opens the NVDA menu?", choices: ["NVDA+N", "Insert+J", "Ctrl+Alt+Delete", "Alt+F4"], answer: 0, explain: "NVDA+N opens the NVDA menu; Insert+J opens the JAWS window." },
+      { id: "srw-q3", q: "In JAWS, which key lists the headings on a web page?", choices: ["Insert+F6", "Insert+Q", "F5", "Ctrl+H"], answer: 0, explain: "Insert+F6 lists headings; Insert+F7 lists links." },
+      { id: "srw-q4", q: "What happens if you run JAWS without a license?", choices: ["It deletes itself", "It runs in demo mode for about 40 minutes at a time", "It only speaks numbers", "It cannot start"], answer: 1, explain: "Demo mode lets you practice for about 40 minutes before restarting Windows." },
+      { id: "srw-q5", q: "Which shortcut turns Narrator on and off?", choices: ["Ctrl+Win+Enter", "Command+F5", "Super+Alt+S", "Ctrl+Alt+Z"], answer: 0, explain: "Control+Windows+Enter toggles Narrator." },
+      { id: "srw-q6", q: "Why is it worth knowing Narrator even if you use NVDA?", choices: ["Narrator is faster", "It is on every Windows computer, even during setup", "NVDA does not read web pages", "Narrator costs less than NVDA"], answer: 1, explain: "Narrator is always there, so you can set up or fix any Windows computer." }
+    ]
+  },
+  {
+    id: "sr-apple",
+    number: 23,
+    level: "screen-readers",
+    platform: "Mac",
+    title: "Screen Reader Course 3: VoiceOver on the Mac, iPhone, and iPad",
+    summary: "Apple's built-in VoiceOver: keyboard commands on the Mac and touch gestures on the iPhone and iPad.",
+    lectures: [
+      {
+        id: "sr-apple-1",
+        title: "VoiceOver on the Mac",
+        duration: "7 min",
+        body: "VoiceOver is built into every Mac. Command+F5 turns it on and off. Its commands use the VO keys, Control and Option held together, or Caps Lock if you choose it in VoiceOver Utility. VO+Right Arrow and VO+Left Arrow move to the next and previous item, VO+Space activates it, and VO+A reads from here on. Pressing Control stops speech.\n\nVoiceOver groups things like toolbars, tables, and web areas. To go inside a group, interact with VO+Shift+Down Arrow; to come back out, VO+Shift+Up Arrow. The Rotor, VO+U, lists headings, links, form controls, and windows; Left and Right Arrow change the list, Up and Down pick an item. Quick Nav, turned on by pressing Left and Right Arrow together, lets the arrows move without VO keys. VO+H opens the Help menu, VO+K starts keyboard help, and VO+F8 opens VoiceOver Utility for voices, speech rate, verbosity, and braille.",
+        takeaways: [
+          "Command+F5 toggles VoiceOver; VO is Control+Option (or Caps Lock).",
+          "VO+Shift+Down Arrow interacts with a group; VO+Shift+Up Arrow stops interacting.",
+          "VO+U opens the Rotor; Quick Nav (Left+Right Arrow together) moves with arrows alone."
+        ],
+        commands: [
+          { label: "Move to the next item", windows: "Tab or Down Arrow (NVDA browse mode)", linux: "Tab or Down Arrow (Orca)", sona: "Tab or Down Arrow (Linda)", mac: "VO+Right Arrow" },
+          { label: "Activate the current item", windows: "Enter or Space", linux: "Enter or Space", sona: "Enter or Space", mac: "VO+Space" }
+        ]
+      },
+      {
+        id: "sr-apple-2",
+        title: "VoiceOver on the iPhone and iPad: Gestures",
+        duration: "7 min",
+        body: "On the iPhone and iPad, turn VoiceOver on in Settings, Accessibility, VoiceOver, or ask Siri to turn on VoiceOver. Set the Accessibility Shortcut so a triple-click of the side button (or the Home button on older models) turns it on and off. With VoiceOver on, touching the screen reads what is under your finger without pressing it; this is called explore by touch.\n\nSwipe right with one finger to move to the next item and left for the previous one. Double-tap anywhere to activate the selected item. Swipe down with two fingers to read from the selected item on, swipe up with two fingers to read from the top, and tap with two fingers to pause or resume speech. Scroll a page with a three-finger swipe. The rotor works by turning two fingers on the screen like a dial; then swipe up or down to move by the chosen unit, such as headings, words, or characters. A two-finger double-tap, the Magic Tap, answers calls and plays or pauses music. A three-finger triple-tap turns on Screen Curtain, which blanks the screen for privacy.",
+        takeaways: [
+          "Turn VoiceOver on in Settings, with Siri, or with a triple-click Accessibility Shortcut.",
+          "Swipe right or left to move, double-tap to activate, two-finger swipe down to read on.",
+          "Turn two fingers like a dial for the rotor; three-finger triple-tap toggles Screen Curtain."
+        ],
+        commands: [
+          { label: "Read everything from the current spot", windows: "NVDA+Down Arrow (NVDA)", linux: "Orca Say All", sona: "Linda Say All", mac: "VO+A (Mac) / two-finger swipe down (iPhone)" },
+          { label: "Pause speech", windows: "Shift (NVDA)", linux: "Ctrl (Orca)", sona: "Shift (Linda)", mac: "Control (Mac) / two-finger tap (iPhone)" }
+        ]
+      },
+      {
+        id: "sr-apple-3",
+        title: "Braille, Typing, and Settings on Apple Devices",
+        duration: "6 min",
+        body: "VoiceOver supports many refreshable braille displays over Bluetooth on the iPhone and iPad and over USB or Bluetooth on the Mac; pair them in VoiceOver's Braille settings. Braille Screen Input lets you type braille on the touch screen itself by holding the phone with the screen facing away and tapping with six fingers. It is chosen from the rotor.\n\nTyping on the iPhone works in different typing modes. Standard typing means you find a letter, then double-tap. Touch typing means you slide your finger to the letter and lift to type it, which is faster. Dictation works in any text field: double-tap with two fingers, speak, and double-tap with two fingers again. In VoiceOver settings, the Verbosity section controls how much is said, Speech sets voices and rate, and Activities can change settings for certain apps. Learning both the Mac keys and the iPhone gestures makes it easy to move between Apple devices, and many ideas, like the rotor and reading by heading, match other screen readers.",
+        takeaways: [
+          "Pair braille displays in VoiceOver's Braille settings; Braille Screen Input types braille on the glass.",
+          "Touch typing (slide and lift) is faster than standard typing (find, then double-tap).",
+          "Verbosity, Speech, and Activities settings tailor VoiceOver to you."
+        ],
+        commands: [
+          { label: "Open screen reader settings", windows: "NVDA+N, Preferences", linux: "Orca+Space", sona: "Linda settings", mac: "VO+F8 (Mac) / Settings, Accessibility, VoiceOver (iPhone)" },
+          { label: "Dictate text", windows: "Win+H (voice typing)", linux: "(depends on the app)", sona: "Voice Notes app or a dictation tool", mac: "Press the Microphone key or Control twice (Mac) / two-finger double-tap (iPhone)" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "sra-q1", q: "On the Mac, how do you go inside a group such as a web area with VoiceOver?", choices: ["VO+Shift+Down Arrow", "Command+Q", "VO+F8", "Escape"], answer: 0, explain: "VO+Shift+Down Arrow starts interacting; VO+Shift+Up Arrow stops." },
+      { id: "sra-q2", q: "With VoiceOver on an iPhone, how do you activate the selected item?", choices: ["Single tap", "Double-tap anywhere", "Shake the phone", "Press the volume key"], answer: 1, explain: "Double-tap activates the item VoiceOver last spoke." },
+      { id: "sra-q3", q: "Which iPhone gesture reads from the top of the screen?", choices: ["Two-finger swipe up", "One-finger swipe left", "Three-finger tap", "Pinch"], answer: 0, explain: "Two-finger swipe up reads from the top; two-finger swipe down reads from the current item." },
+      { id: "sra-q4", q: "How do you use the rotor on an iPhone?", choices: ["Shake the phone", "Turn two fingers on the screen like a dial", "Press the side button twice", "Swipe with four fingers"], answer: 1, explain: "Rotating two fingers chooses a rotor setting; swiping up or down then uses it." },
+      { id: "sra-q5", q: "What does Screen Curtain do?", choices: ["Makes text bigger", "Blanks the screen for privacy while VoiceOver keeps working", "Turns off sound", "Locks the phone"], answer: 1, explain: "Screen Curtain (three-finger triple-tap) hides the screen from onlookers." },
+      { id: "sra-q6", q: "What is touch typing on an iPhone with VoiceOver?", choices: ["Typing with a keyboard case only", "Sliding to a letter and lifting your finger to type it", "Typing by shaking", "Only typing numbers"], answer: 1, explain: "In touch typing mode, lifting your finger types the letter, which is faster than double-tapping." }
+    ]
+  },
+  {
+    id: "sr-linux-android",
+    number: 24,
+    level: "screen-readers",
+    platform: "Linux / Sona",
+    title: "Screen Reader Course 4: Orca, Linda, TalkBack, and ChromeVox",
+    summary: "Screen readers on Linux and Sona, Android phones, and Chromebooks, plus how to choose the right one for each device.",
+    lectures: [
+      {
+        id: "sr-linux-android-1",
+        title: "Orca and Linda on Linux and Sona",
+        duration: "7 min",
+        body: "Orca is the main graphical screen reader on Linux desktops such as GNOME and MATE. Super+Alt+S toggles it on GNOME. The Orca key is Insert (or Number Pad Insert) on the desktop layout and Caps Lock on the laptop layout. Orca+Space opens preferences, Orca+H starts learn mode, where keys are explained instead of run, and in Firefox and other browsers it uses structural navigation keys like H for headings and K for links. Orca talks through Speech Dispatcher and can use braille displays through BRLTTY.\n\nSona OS includes Linda, a screen reader that starts by itself when you log in and uses NVDA-style keys, so people moving from Windows feel at home. The sona-reader command tells you whether it is running, and Linda's log is in ~/.local/state/linda. On the text console, Speakup reads the screen and BRLTTY drives braille. Because all of these share Speech Dispatcher, spd-say \"hello\" is the fastest test of whether speech itself works.",
+        takeaways: [
+          "Orca: Super+Alt+S on GNOME, Orca key Insert or Caps Lock, Orca+Space preferences, Orca+H learn mode.",
+          "Linda starts at login on Sona with NVDA-style keys; sona-reader checks it.",
+          "Speakup and BRLTTY cover the text console; spd-say tests speech."
+        ],
+        commands: [
+          { label: "Check that the screen reader is running", windows: "Listen for speech, or check Task Manager for nvda.exe", linux: "pgrep -a orca", sona: "sona-reader", mac: "VoiceOver Utility (VO+F8)" },
+          { label: "Learn what keys do", windows: "NVDA+1", linux: "Orca+H", sona: "NVDA-style input help in Linda", mac: "VO+K" }
+        ]
+      },
+      {
+        id: "sr-linux-android-2",
+        title: "TalkBack on Android",
+        duration: "7 min",
+        body: "TalkBack is Google's screen reader for Android phones and tablets. Turn it on in Settings, Accessibility, TalkBack, or set the volume key shortcut: hold both volume keys for about three seconds to turn it on or off. As with VoiceOver, touching the screen reads what is under your finger.\n\nSwipe right to move to the next item, left for the previous one, and double-tap to activate. Swipe with two fingers to scroll lists. Tap with two fingers to pause or resume speech. TalkBack has reading controls for moving by characters, words, lines, headings, links, and controls, and on newer versions a three-finger tap opens the TalkBack menu with more options, such as copying the last thing spoken. Braille keyboard lets you type braille on the screen, and TalkBack now supports many braille displays. In TalkBack settings you can change the voice through the Text-to-speech output, adjust verbosity, and practice in the built-in tutorial.",
+        takeaways: [
+          "Hold both volume keys about three seconds for the TalkBack shortcut, once it is set up.",
+          "Swipe right or left to move, double-tap to activate, two-finger tap to pause speech.",
+          "The TalkBack menu (three-finger tap on newer versions) and reading controls give more options."
+        ],
+        commands: [
+          { label: "Turn the phone screen reader on or off", windows: "(phone) hold both volume keys about 3 seconds for TalkBack", linux: "(phone) hold both volume keys about 3 seconds for TalkBack", sona: "(phone) hold both volume keys about 3 seconds for TalkBack", mac: "(iPhone) triple-click the side button for VoiceOver" },
+          { label: "Move to the next item on a phone", windows: "(phone) swipe right", linux: "(phone) swipe right", sona: "(phone) swipe right", mac: "(iPhone) swipe right" }
+        ]
+      },
+      {
+        id: "sr-linux-android-3",
+        title: "ChromeVox and Choosing the Right Screen Reader",
+        duration: "6 min",
+        body: "ChromeVox is the screen reader built into Chromebooks. Control+Alt+Z turns it on and off, and it uses the Search key (where Caps Lock is on other keyboards) as its modifier. It has a tutorial that starts the first time you turn it on, and it reads web pages with quick keys much like other screen readers.\n\nWhich screen reader is best? The one that fits your device and your work. On Windows, NVDA is free and powerful, JAWS is common in workplaces, and Narrator is always there. On the Mac, iPhone, and iPad, VoiceOver is built in and the only full choice. On Android it is TalkBack, on Chromebooks ChromeVox, on Linux Orca, and on Sona Linda. Many people use two or three in a day. The good news is that the big ideas are the same everywhere: a modifier key, moving item by item, activating, reading by heading, a list of elements, a way to stop speech, and a help mode. Learn those ideas once, and each new screen reader is mostly a new set of keys.",
+        takeaways: [
+          "ChromeVox: Control+Alt+Z on Chromebooks, with the Search key as its modifier.",
+          "Choose by device: NVDA, JAWS, or Narrator on Windows; VoiceOver on Apple; TalkBack; ChromeVox; Orca; Linda.",
+          "The same ideas work everywhere: modifier key, item by item, headings, element lists, stop speech, help."
+        ],
+        commands: [
+          { label: "Turn the screen reader on or off", windows: "Ctrl+Win+Enter (Narrator) / Ctrl+Alt+N (start NVDA)", linux: "Super+Alt+S (Orca) / Ctrl+Alt+Z (ChromeVox on a Chromebook)", sona: "Linda starts at login (check with sona-reader)", mac: "Command+F5" },
+          { label: "Stop speech", windows: "Ctrl", linux: "Ctrl", sona: "Ctrl", mac: "Control" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "srl-q1", q: "Which screen reader is built into Sona OS and starts at login?", choices: ["JAWS", "Linda", "Narrator", "ChromeVox"], answer: 1, explain: "Linda starts at login on Sona and uses NVDA-style keys." },
+      { id: "srl-q2", q: "Which Orca command starts learn mode?", choices: ["Orca+H", "Orca+Q", "Ctrl+Z", "F1"], answer: 0, explain: "Orca+H starts learn mode, where keys are explained rather than run." },
+      { id: "srl-q3", q: "How do you turn TalkBack on or off with the shortcut, once it is set up?", choices: ["Shake the phone", "Hold both volume keys for about three seconds", "Press power five times", "Swipe up with four fingers"], answer: 1, explain: "The volume key shortcut toggles TalkBack." },
+      { id: "srl-q4", q: "With TalkBack, how do you pause or resume speech?", choices: ["Tap with two fingers", "Press Home", "Turn the phone over", "Say pause"], answer: 0, explain: "A two-finger tap pauses or resumes speech in TalkBack." },
+      { id: "srl-q5", q: "Which shortcut turns ChromeVox on and off on a Chromebook?", choices: ["Ctrl+Alt+Z", "Command+F5", "Ctrl+Win+Enter", "Alt+F4"], answer: 0, explain: "Control+Alt+Z toggles ChromeVox." },
+      { id: "srl-q6", q: "Which idea is shared by nearly every screen reader?", choices: ["They all use the same keys", "Moving item by item, reading by heading, and a key to stop speech", "They only work on phones", "They all cost money"], answer: 1, explain: "Keys differ, but the core ideas are the same everywhere." }
+    ]
+  },
+  {
+    id: "typing-home-row",
+    number: 25,
+    level: "typing",
+    platform: "Cross-Platform",
+    title: "Typing Course 1: The Home Row and Touch Typing",
+    summary: "Find the home row by touch, learn which finger presses each key, and build speed with good habits.",
+    lectures: [
+      {
+        id: "typing-home-row-1",
+        title: "Finding the Home Row by Touch",
+        duration: "6 min",
+        body: "Touch typing means typing without looking at the keys, which is how blind typists and fast sighted typists both work. Everything starts from the home row, the middle row of letters. Feel for the F and J keys: each has a small raised bump. Rest your left pointer finger on F and your right pointer finger on J. Your other fingers fall into place: left hand on A, S, D, and F; right hand on J, K, L, and semicolon. Your thumbs rest on the Space Bar.\n\nAfter every key you press, your fingers come back to the home row, like returning home. This is what lets you find any key without searching. If you ever feel lost, find the bumps on F and J again and start over. On the number pad, the 5 key has the same kind of bump. Sit up straight, keep your wrists level and relaxed, and press keys lightly. Use the Keyboard page in this app: the Key Explorer says the name of any key you press, and the Guided Tour starts with F and J.",
+        takeaways: [
+          "Find the bumps on F and J; rest your pointer fingers there and the other fingers beside them.",
+          "Home row: A S D F for the left hand, J K L semicolon for the right; thumbs on Space.",
+          "Return to the home row after every key; the 5 on the number pad also has a bump."
+        ],
+        commands: [
+          { label: "Hear the name of any key you press", windows: "NVDA+1 (input help) then press keys", linux: "Orca+H (learn mode) then press keys", sona: "Sona Computer Academy, Keyboard page, Key Explorer", mac: "VO+K (keyboard help) then press keys" },
+          { label: "Undo a typing mistake", windows: "Ctrl+Z", linux: "Ctrl+Z", sona: "Ctrl+Z", mac: "Command+Z" }
+        ]
+      },
+      {
+        id: "typing-home-row-2",
+        title: "Which Finger Presses Which Key",
+        duration: "7 min",
+        body: "Each finger looks after its own column of keys, reaching up or down from the home row. Your left little finger covers Q, A, and Z, plus the 1 key, Tab, Caps Lock, and Left Shift. Your left ring finger covers W, S, X, and 2. Your left middle finger covers E, D, C, and 3. Your left pointer finger does extra work: R, F, V, T, G, B, 4, and 5.\n\nOn the right, your pointer finger covers Y, H, N, U, J, M, 6, and 7. Your right middle finger covers I, K, comma, and 8. Your right ring finger covers O, L, period, and 9. Your right little finger covers P, semicolon, slash, 0, and the keys at the far right: the brackets, apostrophe, Enter, Backspace, and Right Shift. Your thumbs press the Space Bar. For capitals, hold the Shift key on the opposite side from the letter: Right Shift for a capital A, Left Shift for a capital J. It feels slow at first, but using the right finger every time is what builds real speed.",
+        takeaways: [
+          "Each finger covers one column, reaching up and down from the home row.",
+          "Pointer fingers cover two columns each; little fingers cover the outer keys like Tab, Shift, and Enter.",
+          "Use the Shift key on the opposite hand from the letter you are typing."
+        ],
+        commands: [
+          { label: "Type a capital letter", windows: "Shift+letter", linux: "Shift+letter", sona: "Shift+letter", mac: "Shift+letter" },
+          { label: "Erase the last word", windows: "Ctrl+Backspace", linux: "Ctrl+Backspace", sona: "Ctrl+Backspace", mac: "Option+Delete" }
+        ]
+      },
+      {
+        id: "typing-home-row-3",
+        title: "Building Speed and Accuracy",
+        duration: "6 min",
+        body: "Accuracy comes first, speed comes later. Typing speed is measured in words per minute, where every five characters, including spaces, count as one word. A beginner might type 10 to 20 words per minute, an everyday typist 35 to 45, and a fast typist over 60. Accuracy is the percent of characters typed correctly. Aim for at least 95 percent before trying to go faster, because fixing mistakes costs more time than typing slowly.\n\nPractice a little every day: ten minutes daily beats an hour once a week. Start with home row drills, then add the top row, the bottom row, numbers, capitals, and punctuation. Say the letters quietly in your head as you type them. Turn on character echo or word echo in your screen reader while you learn, so you hear each key, then switch to word echo or none as you improve. The Typing Practice on the Keyboard page times you, tells you your words per minute and accuracy, and tells you exactly where your first mistake was.",
+        takeaways: [
+          "Words per minute counts every five characters as one word; accuracy is the percent typed correctly.",
+          "Reach 95 percent accuracy before pushing for speed; practice ten minutes a day.",
+          "Use character echo while learning, then move to word echo."
+        ],
+        commands: [
+          { label: "Change typing echo in the screen reader", windows: "NVDA+2 (character echo) / NVDA+3 (word echo)", linux: "Orca+Space, Echo tab", sona: "Linda: NVDA+2 and NVDA+3 style echo keys", mac: "VO+F8, Verbosity, Typing feedback" },
+          { label: "Select a whole word", windows: "Ctrl+Shift+Right Arrow", linux: "Ctrl+Shift+Right Arrow", sona: "Ctrl+Shift+Right Arrow", mac: "Option+Shift+Right Arrow" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "tyh-q1", q: "Which two keys have small bumps to help you find the home row?", choices: ["A and L", "F and J", "Q and P", "Z and M"], answer: 1, explain: "F and J have raised bumps for your pointer fingers." },
+      { id: "tyh-q2", q: "Which keys does the left hand rest on in the home row?", choices: ["Q W E R", "A S D F", "Z X C V", "1 2 3 4"], answer: 1, explain: "Left hand: A S D F. Right hand: J K L semicolon." },
+      { id: "tyh-q3", q: "Which finger types the letter Q?", choices: ["Left little finger", "Right pointer finger", "Left thumb", "Right ring finger"], answer: 0, explain: "The left little finger covers Q, A, and Z." },
+      { id: "tyh-q4", q: "To type a capital A, which Shift key should you use?", choices: ["Left Shift", "Right Shift", "Either Shift with the same finger", "Caps Lock always"], answer: 1, explain: "Use the Shift on the opposite hand; A is typed with the left hand, so use Right Shift." },
+      { id: "tyh-q5", q: "How is a word counted when measuring words per minute?", choices: ["Every real word", "Every five characters, including spaces", "Every sentence", "Every key with a letter"], answer: 1, explain: "Typing tests count five characters as one word." },
+      { id: "tyh-q6", q: "What should you aim for before pushing for more speed?", choices: ["50 percent accuracy", "At least 95 percent accuracy", "Typing with one finger", "Looking at the keys"], answer: 1, explain: "High accuracy first; mistakes cost more time than slow typing." }
+    ]
+  },
+  {
+    id: "typing-letters-numbers",
+    number: 26,
+    level: "typing",
+    platform: "Cross-Platform",
+    title: "Typing Course 2: Letters, Numbers, Symbols, and the Big Keys",
+    summary: "The letter rows, the number row and its symbols, punctuation, and the big keys you press most: Space, Enter, Backspace, Tab, Shift, and Caps Lock.",
+    lectures: [
+      {
+        id: "typing-letters-numbers-1",
+        title: "The Letter Rows and the Number Row",
+        duration: "7 min",
+        body: "Above the home row is the top letter row, Q W E R T Y U I O P, which gives the common QWERTY layout its name. Below the home row is the bottom letter row, Z X C V B N M, followed by comma, period, and slash. Above the letters is the number row: the grave accent key, then 1 through 0, then Minus and Equals. Reach up or down from the home row with the finger for each column, then come back.\n\nEvery number key types a symbol when you hold Shift. Shift+1 is an exclamation mark, Shift+2 is the at sign used in email addresses, Shift+3 is the number sign or hash, Shift+4 is the dollar sign, Shift+5 is the percent sign, Shift+6 is the caret, Shift+7 is the ampersand, Shift+8 is the asterisk, and Shift+9 and Shift+0 are the parentheses. On a full-size keyboard, the number pad on the right types numbers like a calculator when Num Lock is on. Letters are also the most important shortcut keys: Control+C copies, Control+V pastes, Control+X cuts, and Control+Z undoes, all on the bottom left where your left hand can reach them with Control.",
+        takeaways: [
+          "Top row QWERTYUIOP, home row ASDFGHJKL, bottom row ZXCVBNM, number row above.",
+          "Shift with a number key types a symbol: Shift+2 is @, Shift+4 is $, Shift+9 and Shift+0 are parentheses.",
+          "Copy, cut, paste, and undo (C, X, V, Z) sit together under the left hand."
+        ],
+        commands: [
+          { label: "Copy, cut, and paste", windows: "Ctrl+C, Ctrl+X, Ctrl+V", linux: "Ctrl+C, Ctrl+X, Ctrl+V (Ctrl+Shift+C and V in a terminal)", sona: "Ctrl+C, Ctrl+X, Ctrl+V (Ctrl+Shift+C and V in a terminal)", mac: "Command+C, Command+X, Command+V" },
+          { label: "Select everything", windows: "Ctrl+A", linux: "Ctrl+A", sona: "Ctrl+A", mac: "Command+A" }
+        ]
+      },
+      {
+        id: "typing-letters-numbers-2",
+        title: "Punctuation and Symbols",
+        duration: "6 min",
+        body: "Punctuation keys sit at the right side of the letters, mostly under your right little finger. Semicolon is right of L; with Shift it becomes a colon. Next to it is the apostrophe; with Shift it becomes a double quote. Comma and period are right of M; with Shift they become less-than and greater-than signs. Slash is next; with Shift it becomes a question mark. Above Enter are the square brackets and the backslash; with Shift they become curly braces and the vertical bar, or pipe.\n\nThe Minus key types a hyphen, or an underscore with Shift. Equals types an equals sign, or a plus with Shift. The grave accent key, top left, types a backtick, or a tilde with Shift. These symbols matter more than they seem. Email addresses need @ and periods. Web addresses need slashes, periods, and sometimes hyphens. File names use underscores and periods. On Linux, Sona, and the Mac, the tilde means your home folder and the pipe joins commands together. Screen readers can be set to read some, most, or all punctuation; choose all punctuation while you are checking an email address or password.",
+        takeaways: [
+          "Most punctuation is under the right little finger; Shift gives the second symbol on each key.",
+          "Email and web addresses depend on @, periods, slashes, hyphens, and underscores.",
+          "Set your screen reader to read all punctuation when checking addresses and passwords."
+        ],
+        commands: [
+          { label: "Read all punctuation", windows: "NVDA+P cycles symbol level (NVDA)", linux: "Orca+Space, Speech, Punctuation level", sona: "Linda: NVDA+P style symbol level", mac: "VO+F8, Verbosity, Punctuation" },
+          { label: "Type the at sign for email", windows: "Shift+2", linux: "Shift+2", sona: "Shift+2", mac: "Shift+2" }
+        ]
+      },
+      {
+        id: "typing-letters-numbers-3",
+        title: "Space, Enter, Backspace, Tab, Shift, and Caps Lock",
+        duration: "7 min",
+        body: "The biggest keys are the ones you press most. The Space Bar, under your thumbs, types spaces and presses buttons and check boxes. Enter, at the right end of the home row, starts a new line, sends messages, and activates the button or link you are on; Mac keyboards call it Return. Backspace, above Enter, erases the character before the cursor; Mac keyboards label it Delete. Control+Backspace erases a whole word.\n\nTab, at the left of the top letter row, moves to the next control in any window; Shift+Tab moves back. It is the main way to get around without a mouse, and Alt+Tab switches between apps. The two Shift keys type capitals and symbols, and with the arrow keys they select text. Caps Lock, left of A, turns capitals on until you press it again. Leaving it on by accident breaks passwords, so listen for your screen reader saying Caps Lock on or off. If your screen reader uses the laptop layout, Caps Lock is the screen reader key, and you press it twice quickly to turn capitals on or off.",
+        takeaways: [
+          "Space presses buttons; Enter activates and sends; Backspace erases left, Control+Backspace a word.",
+          "Tab and Shift+Tab move between controls; Alt+Tab switches apps.",
+          "Caps Lock stays on until pressed again; with laptop screen reader layouts, press it twice."
+        ],
+        commands: [
+          { label: "Move to the next and previous control", windows: "Tab / Shift+Tab", linux: "Tab / Shift+Tab", sona: "Tab / Shift+Tab", mac: "Tab / Shift+Tab (turn on keyboard navigation)" },
+          { label: "Switch between open apps", windows: "Alt+Tab", linux: "Alt+Tab", sona: "Alt+Tab", mac: "Command+Tab" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "tyl-q1", q: "What does Shift+2 type on a US keyboard?", choices: ["The at sign (@)", "The dollar sign ($)", "A quote", "The number 22"], answer: 0, explain: "Shift+2 types @, used in every email address." },
+      { id: "tyl-q2", q: "Which key, with Shift, types a question mark?", choices: ["Slash", "Period", "Semicolon", "Minus"], answer: 0, explain: "Shift+Slash types ?." },
+      { id: "tyl-q3", q: "What does the tilde (~) mean in Linux, Sona, and Mac terminals?", choices: ["Delete everything", "Your home folder", "The printer", "A comment"], answer: 1, explain: "~ is short for your home folder." },
+      { id: "tyl-q4", q: "Which key combination erases a whole word on Windows and Linux?", choices: ["Ctrl+Backspace", "Alt+F4", "Shift+Tab", "Ctrl+P"], answer: 0, explain: "Control+Backspace erases the word before the cursor (Option+Delete on a Mac)." },
+      { id: "tyl-q5", q: "What does Shift+Tab do?", choices: ["Types a capital tab", "Moves to the previous control", "Closes the app", "Turns on Caps Lock"], answer: 1, explain: "Shift+Tab moves backward through controls." },
+      { id: "tyl-q6", q: "With a screen reader's laptop layout, how do you turn capitals on with Caps Lock?", choices: ["Press it once", "Press it twice quickly", "Hold it for ten seconds", "It cannot be done"], answer: 1, explain: "Caps Lock is the screen reader key, so a quick double press toggles capitals." }
+    ]
+  },
+  {
+    id: "typing-navigation",
+    number: 27,
+    level: "typing",
+    platform: "Cross-Platform",
+    title: "Typing Course 3: Arrows, Editing Keys, Escape, and Function Keys",
+    summary: "Move through text with the arrows, Home, End, Page Up, and Page Down; use Insert and Delete; and learn Escape, the function keys, and the number pad.",
+    lectures: [
+      {
+        id: "typing-navigation-1",
+        title: "Arrow Keys, Home, End, Page Up, and Page Down",
+        duration: "7 min",
+        body: "The four arrow keys sit in an upside-down T at the bottom right of the keyboard. Up and Down move by line or by item in a list; Left and Right move by character. Hold Control to move by word with Left and Right, or by paragraph with Up and Down in many editors. Hold Shift to select as you move: Shift+Right Arrow selects one character, Control+Shift+Right Arrow selects a word. On a Mac, Option moves by word and Command moves to the start or end of a line.\n\nAbove the arrows, full-size keyboards have a block of six keys. Home moves to the start of the line and End to the end; Control+Home and Control+End go to the top and bottom of the whole document. Page Up and Page Down move a screen at a time. Many laptops leave these out: hold Fn with the arrow keys instead, so Fn+Left Arrow is Home and Fn+Up Arrow is Page Up. Screen readers read the new line, word, or character each time you move, which makes the arrows your main reading tool.",
+        takeaways: [
+          "Arrows move by line and character; Control moves by word; Shift selects as you move.",
+          "Home and End go to the start and end of a line; with Control, of the whole document.",
+          "On laptops, Fn with the arrows gives Home, End, Page Up, and Page Down."
+        ],
+        commands: [
+          { label: "Go to the top of a document", windows: "Ctrl+Home", linux: "Ctrl+Home", sona: "Ctrl+Home", mac: "Command+Up Arrow" },
+          { label: "Move by word", windows: "Ctrl+Left / Ctrl+Right Arrow", linux: "Ctrl+Left / Ctrl+Right Arrow", sona: "Ctrl+Left / Ctrl+Right Arrow", mac: "Option+Left / Option+Right Arrow" }
+        ]
+      },
+      {
+        id: "typing-navigation-2",
+        title: "Insert, Delete, and Escape",
+        duration: "6 min",
+        body: "Delete erases the character after the cursor, the opposite of Backspace. In file managers, Delete moves the selected files to the trash, and Shift+Delete removes them right away on Windows and many Linux file managers, so use it with care. On a Mac, Delete is the Backspace key; Fn+Delete erases forward.\n\nInsert is above Delete. In some editors it switches between inserting text and typing over it. For screen reader users it is far more important: NVDA, JAWS, Linda, Orca, and Narrator all use Insert as the screen reader key on the desktop layout, so Insert plus another key runs a screen reader command. Because the screen reader keeps it, you need pass-through (NVDA+F2 in NVDA, Insert+3 in JAWS) to send Insert to an app.\n\nEscape, at the top left, is the cancel key. It closes menus, dialogs, and pop-ups without changing anything, so when something unexpected happens, Escape is the safe first step. In NVDA and Linda it also leaves focus mode on web pages, and in this app it stops speech.",
+        takeaways: [
+          "Delete erases forward; Shift+Delete can skip the trash, so be careful.",
+          "Insert is the screen reader key for NVDA, JAWS, Linda, Orca, and Narrator on the desktop layout.",
+          "Escape cancels menus and dialogs safely without changes."
+        ],
+        commands: [
+          { label: "Cancel a menu or dialog", windows: "Escape", linux: "Escape", sona: "Escape", mac: "Escape (or Command+Period)" },
+          { label: "Erase the character after the cursor", windows: "Delete", linux: "Delete", sona: "Delete", mac: "Fn+Delete" }
+        ]
+      },
+      {
+        id: "typing-navigation-3",
+        title: "Function Keys and the Number Pad",
+        duration: "7 min",
+        body: "The function keys F1 to F12 run along the very top. Their jobs can change from app to app, but some are almost universal: F1 opens help, F2 renames a file, F5 reloads a web page, F6 moves between parts of a window such as the address bar and the page, F10 moves to the menu bar, and F11 switches full screen. Alt+F4 closes the current window. Shift+F10 opens the right-click menu, the same as the Menu key. On many laptops the top row controls volume and brightness first, and you hold Fn to get F1 to F12; some let you swap this in the firmware settings.\n\nThe number pad on the right of full-size keyboards is laid out like a calculator, with a bump on 5. With Num Lock on it types numbers; with Num Lock off its keys act as arrows, Home, End, Page Up, and Page Down. NVDA's and Orca's desktop layouts use the number pad with Num Lock off as review keys for reading the screen without moving the focus, and Number Pad Plus reads everything in Orca.",
+        takeaways: [
+          "F1 help, F2 rename, F5 reload, F6 next pane, F10 menu bar, F11 full screen; Alt+F4 closes.",
+          "On laptops, hold Fn to use F1 to F12 when the top row controls media first.",
+          "The number pad types numbers with Num Lock on and acts as screen reader review keys with it off."
+        ],
+        commands: [
+          { label: "Rename the selected file", windows: "F2", linux: "F2", sona: "F2", mac: "Return (in Finder)" },
+          { label: "Close the current window", windows: "Alt+F4", linux: "Alt+F4", sona: "Alt+F4", mac: "Command+W (Command+Q quits the app)" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "tyn-q1", q: "Which keys select one word at a time to the right on Windows and Linux?", choices: ["Ctrl+Shift+Right Arrow", "Alt+Right Arrow", "Shift+Home", "Tab"], answer: 0, explain: "Control moves by word and Shift selects while moving." },
+      { id: "tyn-q2", q: "On a laptop without a Home key, how do you usually get Home?", choices: ["Fn+Left Arrow", "Ctrl+H", "Alt+F4", "Shift+Space"], answer: 0, explain: "Fn with Left Arrow acts as Home on most laptops." },
+      { id: "tyn-q3", q: "Why does the Insert key matter so much to screen reader users?", choices: ["It types faster", "It is the screen reader key for NVDA, JAWS, Linda, Orca, and Narrator on the desktop layout", "It turns off the computer", "It opens email"], answer: 1, explain: "Insert plus another key runs screen reader commands." },
+      { id: "tyn-q4", q: "Something unexpected pops up. What is the safest first key to press?", choices: ["Delete", "Escape", "Enter", "Shift+Delete"], answer: 1, explain: "Escape cancels without making changes." },
+      { id: "tyn-q5", q: "Which function key reloads a web page?", choices: ["F1", "F2", "F5", "F12"], answer: 2, explain: "F5 refreshes the page or folder." },
+      { id: "tyn-q6", q: "What happens to the number pad when Num Lock is off?", choices: ["It stops working forever", "Its keys act as arrows, Home, End, Page Up, and Page Down", "It types letters", "It turns into a mouse"], answer: 1, explain: "With Num Lock off, the number pad becomes navigation keys." }
+    ]
+  },
+  {
+    id: "typing-modifiers",
+    number: 28,
+    level: "typing",
+    platform: "Cross-Platform",
+    title: "Typing Course 4: Control, Alt, Windows, Command, and Shortcuts",
+    summary: "The modifier keys that turn single keys into shortcuts, the shortcuts worth learning first, and the differences between Windows, Linux, Sona, and the Mac.",
+    lectures: [
+      {
+        id: "typing-modifiers-1",
+        title: "The Modifier Keys",
+        duration: "7 min",
+        body: "Modifier keys change what other keys do. They do little on their own, but held down with another key they run shortcuts. Control, labeled Ctrl, sits in both bottom corners and runs most shortcuts on Windows, Linux, and Sona. Alt sits beside the Space Bar; it opens menus and, with letters, jumps to underlined menu items and buttons. The Windows key, called Super on Linux, sits between Control and Alt with a window logo; it opens the Start menu or the Sona Menu. Shift types capitals and also changes shortcuts, often doing the reverse, as with Shift+Tab.\n\nMac keyboards use Command, with a looped square symbol, beside the Space Bar for most shortcuts, Option where Alt would be, and Control at the far left, which VoiceOver uses with Option as its VO keys. Laptops also have an Fn key, which changes the top row and the arrow keys; it is handled inside the keyboard, so programs cannot see it on its own. The Menu key, between Right Alt and Right Control on many keyboards, opens the right-click menu, which is a big help when you do not use a mouse.",
+        takeaways: [
+          "Control runs most shortcuts on Windows, Linux, and Sona; Command does on the Mac.",
+          "Alt opens menus; the Windows or Super key opens the Start or Sona Menu.",
+          "Fn changes laptop keys inside the keyboard; the Menu key opens the right-click menu."
+        ],
+        commands: [
+          { label: "Open the right-click menu", windows: "Menu key or Shift+F10", linux: "Menu key or Shift+F10", sona: "Menu key or Shift+F10", mac: "VO+Shift+M (VoiceOver) or Control+click" },
+          { label: "Open the main menu to start an app", windows: "Windows key", linux: "Super key", sona: "Super key (Sona Menu)", mac: "Command+Space (Spotlight)" }
+        ]
+      },
+      {
+        id: "typing-modifiers-2",
+        title: "Shortcuts Worth Learning First",
+        duration: "7 min",
+        body: "A handful of shortcuts work in almost every app and save hours. Learn these first, saying Control (or Command on a Mac) plus the letter: Z to undo and Y to redo; C to copy, X to cut, and V to paste; A to select all; S to save; O to open; N for new; P to print; F to find; and W to close a tab or document. Many of the letters are easy to remember: S for save, P for print, F for find, O for open, N for new.\n\nIn web browsers, Control+L goes to the address bar, Control+T opens a new tab, Control+Tab moves to the next tab, Control+W closes a tab, and Alt+Left Arrow goes back. For windows, Alt+Tab switches apps, Alt+F4 closes the window, and Windows+D shows the desktop on Windows. In terminals on Linux and Sona, copy and paste need Shift too, Control+Shift+C and Control+Shift+V, because Control+C stops the running command. When you meet a new app, look in its Help menu or press F1, and try Control+Slash or Shift+Slash, which show a list of shortcuts in many apps.",
+        takeaways: [
+          "Undo Z, redo Y, copy C, cut X, paste V, select all A, save S, find F, print P, with Control or Command.",
+          "Browsers: Control+L address bar, Control+T new tab, Control+W close tab, Alt+Left Arrow back.",
+          "In Linux terminals, copy and paste are Control+Shift+C and Control+Shift+V."
+        ],
+        commands: [
+          { label: "Undo and redo", windows: "Ctrl+Z / Ctrl+Y", linux: "Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y", sona: "Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y", mac: "Command+Z / Command+Shift+Z" },
+          { label: "Go to the browser address bar", windows: "Ctrl+L (or Alt+D)", linux: "Ctrl+L", sona: "Ctrl+L", mac: "Command+L" }
+        ]
+      },
+      {
+        id: "typing-modifiers-3",
+        title: "Windows, Linux, Sona, and Mac Keys Side by Side",
+        duration: "6 min",
+        body: "Most of what you learn on one system carries over, but a few keys change names or jobs. Windows, Linux, and Sona use Control for shortcuts; the Mac uses Command, and Control on a Mac is mostly for VoiceOver and the terminal. The Windows key on Windows is the Super key on Linux and Sona; on a Mac, Command+Space opens Spotlight, which does the same job of finding and opening apps. Alt on a PC is Option on a Mac.\n\nEnter is called Return on a Mac, and Backspace is called Delete. Closing works differently too: Alt+F4 closes a window on Windows, Linux, and Sona, but on a Mac Command+W closes the window and Command+Q quits the app. Switching apps is Alt+Tab on a PC and Command+Tab on a Mac. Screen reader keys also differ: Insert or Caps Lock for NVDA, JAWS, Narrator, Orca, and Linda; Control+Option for VoiceOver; and Search for ChromeVox. If you switch between systems, the Translator tool and the Mac lines in the newer courses' command lists in this app show the matching keys.",
+        takeaways: [
+          "PC Control is Mac Command for shortcuts; PC Alt is Mac Option; Enter is Return.",
+          "Alt+F4 closes on PCs; Command+W closes and Command+Q quits on a Mac.",
+          "Screen reader keys: Insert or Caps Lock on PCs, Control+Option on the Mac, Search on Chromebooks."
+        ],
+        commands: [
+          { label: "Save your work", windows: "Ctrl+S", linux: "Ctrl+S", sona: "Ctrl+S", mac: "Command+S" },
+          { label: "Find text", windows: "Ctrl+F", linux: "Ctrl+F", sona: "Ctrl+F", mac: "Command+F" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "tym-q1", q: "Which key runs most shortcuts on a Mac?", choices: ["Control", "Command", "Fn", "Tab"], answer: 1, explain: "Command replaces Control for most Mac shortcuts." },
+      { id: "tym-q2", q: "Why can't apps detect the Fn key on its own?", choices: ["It is broken", "It is handled inside the keyboard itself", "It only works on Sundays", "It is the same as Shift"], answer: 1, explain: "Fn changes what other keys send, inside the keyboard." },
+      { id: "tym-q3", q: "What does Control+Z do in nearly every app?", choices: ["Zooms in", "Undoes the last change", "Closes the app", "Saves"], answer: 1, explain: "Control+Z (Command+Z on a Mac) undoes." },
+      { id: "tym-q4", q: "Which shortcut moves to the address bar in web browsers on Windows and Linux?", choices: ["Ctrl+L", "Ctrl+P", "Alt+F4", "Shift+Tab"], answer: 0, explain: "Control+L (Command+L on a Mac) focuses the address bar." },
+      { id: "tym-q5", q: "In a Linux terminal, why is copy Control+Shift+C instead of Control+C?", choices: ["Control+C stops the running command", "Control+C prints", "Terminals cannot copy", "It is faster"], answer: 0, explain: "Control+C sends an interrupt in a terminal, so copy uses Shift too." },
+      { id: "tym-q6", q: "On a Mac, what does Command+Q do?", choices: ["Closes one window", "Quits the whole app", "Opens Spotlight", "Types a capital Q"], answer: 1, explain: "Command+Q quits the app; Command+W only closes a window." }
+    ]
+  }
+);
+
+FLASHCARDS.push(
+  { id: "fc-45", deck: "Screen Reader Course", front: "Browse Mode vs Focus Mode", back: "Browse mode turns letters into quick keys (H headings, K links). Focus mode sends keys to the control for typing. NVDA and Linda switch with NVDA+Space." },
+  { id: "fc-46", deck: "Screen Reader Course", front: "Turn It On", back: "Narrator Ctrl+Win+Enter, NVDA Ctrl+Alt+N, VoiceOver Command+F5, Orca Super+Alt+S, ChromeVox Ctrl+Alt+Z, TalkBack both volume keys, Linda at login." },
+  { id: "fc-47", deck: "Screen Reader Course", front: "Keyboard Help Modes", back: "NVDA+1 (NVDA), Insert+1 (JAWS), Orca+H (Orca), VO+K (VoiceOver): press keys to hear what they do without running them." },
+  { id: "fc-48", deck: "Screen Reader Course", front: "iPhone VoiceOver Basics", back: "Swipe right or left to move, double-tap to activate, two-finger swipe down to read on, two-finger tap to pause, rotate two fingers for the rotor." },
+  { id: "fc-49", deck: "Typing Course", front: "Home Row", back: "Feel the bumps on F and J. Left hand on A S D F, right hand on J K L semicolon, thumbs on Space. Return home after every key." },
+  { id: "fc-50", deck: "Typing Course", front: "Shift Symbols on the Number Row", back: "Shift+1 !, Shift+2 @, Shift+3 #, Shift+4 $, Shift+5 %, Shift+6 ^, Shift+7 &, Shift+8 *, Shift+9 (, Shift+0 )." },
+  { id: "fc-51", deck: "Typing Course", front: "First Shortcuts", back: "With Control (Command on a Mac): Z undo, Y redo, C copy, X cut, V paste, A select all, S save, F find, P print, W close." },
+  { id: "fc-52", deck: "Typing Course", front: "Words Per Minute", back: "Every five characters, including spaces, count as one word. Aim for 95 percent accuracy first, then speed." }
 );
 
 var getModule = function (id) {

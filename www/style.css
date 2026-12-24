@@ -429,3 +429,16 @@ input[type="file"] {
   margin: 0;
   font-size: 0.9em;
 }
+
+.kb-capture {
+  border: 3px dashed currentColor;
+  border-radius: 10px;
+  padding: 16px;
+  min-height: 96px;
+  margin-top: 10px;
+}
+
+.kb-capture:focus {
+  outline: 4px solid #1a73e8;
+  outline-offset: 3px;
+}

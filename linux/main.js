@@ -18,6 +18,7 @@ try {
 
 const VERSION = "1.2.0";
 const ACCOUNT_PAGE = 7;
+const KEYBOARD_PAGE = 8;
 const APP_ID = "org.sona.ComputerAcademy";
 const NAME = "Sona Computer Academy";
 const HERE = GLib.path_get_dirname(System.programPath || System.programInvocationName);
@@ -29,9 +30,10 @@ function readText(path) {
 }
 
 const NS = (0, eval)(
-  ["course_data.js", "sounds.js", "accounts.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
+  ["course_data.js", "sounds.js", "accounts.js", "keyboard.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
   "\n;({ LEVELS, MODULES, IT_QUESTIONS, TRANSLATOR_ITEMS, LAB_TASKS, FLASHCARDS, getModule, checkLabCommand, computeProgress, SOUND_NAMES, makeSound, wavBytes, " +
-  "newProgress, hasProgress, pickProgress, applyProgress, mergeProgress, fixAccounts, learnerNames, findLearner, needsPassword, checkPassword, createLearner, changePassword, makeBackup, readBackup, backupFileName, spokenTime, SIGN_IN_DEFAULTS, progressKey, saveNotice })"
+  "newProgress, hasProgress, pickProgress, applyProgress, mergeProgress, fixAccounts, learnerNames, findLearner, needsPassword, checkPassword, createLearner, changePassword, makeBackup, readBackup, backupFileName, spokenTime, SIGN_IN_DEFAULTS, progressKey, saveNotice, betterTyping, " +
+  "KEY_GROUPS, KEYS, TOUR_ORDER, TYPING_DRILLS, findKeyByHardware, getKey, getDrill, describeKey, tourPrompt, scoreTyping, typingFeedback })"
 );
 
 if (ARGV.indexOf("--headless-check") !== -1) {
@@ -173,6 +175,12 @@ class AcademyWin {
     this.guestReminded = false;
     this.switching = false;
     this.lastNotice = "";
+    this.kbMode = null; // null | "explore" | "tour"
+    this.kbHeld = new Set();
+    this.kbEscAt = 0;
+    this.tourIdx = 0;
+    this.drill = null;
+    this.drillStart = 0;
     this.speaker = new Speaker();
     this.audio = new Audio(this.settings);
     this.win = new Gtk.ApplicationWindow({ application: app, title: NAME, default_width: 1080, default_height: 780 });
@@ -227,14 +235,22 @@ class AcademyWin {
     this.notebook.append_page(this.buildProgressTab(), new Gtk.Label({ label: "Progress" }));
     this.notebook.append_page(this.buildSettingsTab(), new Gtk.Label({ label: "Settings" }));
     this.notebook.append_page(this.buildAccountTab(), new Gtk.Label({ label: "Sign In and Save" }));
+    this.notebook.append_page(this.buildKeyboardTab(), new Gtk.Label({ label: "Keyboard" }));
 
     this.notebook.connect("switch-page", (_nb, _page, num) => {
       this.audio.play("nav");
       if (num === 5) this.refreshProgressTab();
       if (num === ACCOUNT_PAGE) this.refreshAccountTab();
+      if (num !== KEYBOARD_PAGE) this.stopKbMode(true);
+      else this.refreshKeyboardTab();
     });
 
     this.win.connect("key-press-event", (_w, ev) => this.onKey(ev));
+    this.win.connect("key-release-event", (_w, ev) => {
+      const [, code] = ev.get_keycode();
+      this.kbHeld.delete(code);
+      return !!this.kbMode;
+    });
     this.win.connect("set-focus", (_w, w) => this.onFocus(w));
     this.win.connect("delete-event", () => { this.quit(); return false; });
 
@@ -310,6 +326,28 @@ class AcademyWin {
     this.selectModule(NS.getModule("mac-course-start"), 1);
     check(this.activeReadText.indexOf("VoiceOver") !== -1 && this.activeReadText.indexOf("  Mac:     Command+F5") !== -1, "Mac lecture shows Mac commands");
     this.levelCombo.set_active_id("all");
+    // Keyboard page: Guided Tour, Key Explorer, and Typing Practice (keycodes are evdev + 8).
+    check(NS.KEYS.length >= 100 && NS.findKeyByHardware(33 + 8).id === "key-f", "keyboard guide finds keys by hardware code");
+    this.startTour(true);
+    check(this.kbMode === "tour" && this.notebook.get_current_page() === KEYBOARD_PAGE && this.tourIdx === 0, "tour starts at F on the Keyboard page");
+    this.handleKbKey(33 + 8, 0);
+    check(this.tourIdx === 1 && this.data.keysFound["key-f"], "pressing F goes on to J");
+    this.handleKbKey(30 + 8, 0);
+    check(this.tourIdx === 1 && this.kbInfoLbl.get_text().indexOf("That was A") === 0, "a wrong key is named and the tour waits");
+    this.handleKbKey(1 + 8, 0); this.handleKbKey(57 + 8, 0);
+    check(this.tourIdx === 2 && this.kbMode === "tour", "Escape then Space skips a key");
+    this.handleKbKey(1 + 8, 0); this.handleKbKey(1 + 8, 0);
+    check(this.kbMode === null, "Escape twice stops the tour");
+    this.startKbMode("explore");
+    this.handleKbKey(15 + 8, Gdk.ModifierType.CONTROL_MASK);
+    check(this.kbInfoLbl.get_text().indexOf("You held Control with it. Tab.") === 0, "Key Explorer describes Control+Tab");
+    this.handleKbKey(1 + 8, 0); this.handleKbKey(1 + 8, 0);
+    check(this.kbMode === null, "Escape twice stops the Key Explorer");
+    this.drillCombo.set_active_id("drill-home-left");
+    this.drillEntry.set_text(NS.getDrill("drill-home-left").text);
+    this.checkDrill();
+    check(this.data.typingScores["drill-home-left"].accuracy === 100 && this.drillResultLbl.get_text().indexOf("Perfect") !== -1, "typing practice scores a perfect line");
+    this.notebook.set_current_page(0);
     print("SELFTEST " + (out.some(l => l.startsWith("FAIL")) ? "FAILED" : "PASSED") + "\n" + out.join("\n"));
     this.quit();
   }
@@ -410,6 +448,15 @@ class AcademyWin {
   }
 
   onKey(ev) {
+    if (this.kbMode) {
+      // Key Explorer and Guided Tour hear every key. Escape twice leaves.
+      const [, code] = ev.get_keycode();
+      const [, mods] = ev.get_state();
+      if (this.kbHeld.has(code)) return true; // a held key repeating
+      this.kbHeld.add(code);
+      this.handleKbKey(code, mods);
+      return true;
+    }
     const [, key] = ev.get_keyval();
     const [, state] = ev.get_state();
     const ctrl = (state & Gdk.ModifierType.CONTROL_MASK) !== 0;
@@ -1114,6 +1161,7 @@ class AcademyWin {
     this.refreshLab();
     this.refreshFlashcard();
     this.refreshAccountTab();
+    if (this.kbInfoLbl) this.refreshKeyboardTab(true);
   }
 
   signIn() {
@@ -1220,6 +1268,228 @@ class AcademyWin {
     this.useLearner(d.current);
     const p = NS.computeProgress(d);
     this.announce("Backup loaded" + (r.learner ? " from " + r.learner : "") + ". Nothing you had finished was lost. You are now " + p.percent + " percent through the course.", "task_complete");
+  }
+
+  // ---- Tab 9: Keyboard (Key Explorer, Guided Keyboard Tour, Typing Practice) ----
+  buildKeyboardTab() {
+    const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 12, margin: 14 });
+    const title = new Gtk.Label({ label: "Keyboard: Hear Every Key and Practice Typing", xalign: 0, wrap: true });
+    title.get_style_context().add_class("title");
+    box.pack_start(title, false, false, 0);
+    box.pack_start(new Gtk.Label({ xalign: 0, wrap: true, label:
+      "This page goes with the Typing and Keyboard Course. The Key Explorer and the Guided Tour hear every key you press, so Tab and other keys do not move around while they run. Press Escape twice to stop them. Your screen reader may say the key too, and it may keep a few keys, like Insert, for itself. Keys are described for a standard US keyboard." }), false, false, 0);
+
+    this.kbInfoLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true, selectable: true });
+    accName(this.kbInfoLbl, "Key information", null);
+    box.pack_start(this.kbInfoLbl, false, false, 0);
+
+    const ex = this.mkSection(box, "Key Explorer");
+    ex.pack_start(new Gtk.Label({ xalign: 0, wrap: true, label: "Press any key to hear its name, where it is, what it does, and why it matters. Nothing else happens while the explorer runs." }), false, false, 0);
+    this.btnExplore = this.mkBtn("Start Key Explorer", () => this.startKbMode("explore"), "Then press any key to hear about it. Press Escape twice to stop.");
+    ex.pack_start(this.btnExplore, false, false, 0);
+
+    const tour = this.mkSection(box, "Guided Keyboard Tour");
+    this.tourLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    tour.pack_start(this.tourLbl, false, false, 0);
+    const tRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    this.btnTour = this.mkBtn("Start Guided Tour", () => this.startTour(false), "Talks you through every key, starting with the home row. Press Escape then Space to skip a key, Escape twice to stop.");
+    this.btnTourOver = this.mkBtn("Start the Tour Over", () => this.startTour(true), "Start again from the F key");
+    tRow.pack_start(this.btnTour, false, false, 0);
+    tRow.pack_start(this.btnTourOver, false, false, 0);
+    tour.pack_start(tRow, false, false, 0);
+
+    const tp = this.mkSection(box, "Typing Practice");
+    const dRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    const dLbl = new Gtk.Label({ label: "_Drill:", use_underline: true, xalign: 0 });
+    this.drillCombo = new Gtk.ComboBoxText({ hexpand: true });
+    dLbl.set_mnemonic_widget(this.drillCombo);
+    accName(this.drillCombo, "Typing drill", "Choose a line to practice");
+    this.drillCombo.connect("changed", () => this.selectDrill(this.drillCombo.get_active_id()));
+    dRow.pack_start(dLbl, false, false, 0);
+    dRow.pack_start(this.drillCombo, true, true, 0);
+    tp.pack_start(dRow, false, false, 0);
+    this.drillLineLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true, selectable: true });
+    accName(this.drillLineLbl, "Line to type", null);
+    tp.pack_start(this.drillLineLbl, false, false, 0);
+    this.drillEntry = this.mkEntry(tp, "_Type the line here, then press Enter:", false, "The timer starts with your first key");
+    this.drillEntry.connect("changed", () => {
+      if (!this.drillStart && this.drillEntry.get_text()) this.drillStart = GLib.get_monotonic_time();
+    });
+    this.drillEntry.connect("activate", () => this.checkDrill());
+    const pRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    pRow.pack_start(this.mkBtn("Hear the Line", () => this.hearDrill(), "Speak the line slowly, with its punctuation"), false, false, 0);
+    pRow.pack_start(this.mkBtn("Check My Typing", () => this.checkDrill(), "Same as pressing Enter in the typing box"), false, false, 0);
+    pRow.pack_start(this.mkBtn("Next Drill", () => this.nextDrill(), null), false, false, 0);
+    tp.pack_start(pRow, false, false, 0);
+    this.drillResultLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true, selectable: true });
+    tp.pack_start(this.drillResultLbl, false, false, 0);
+
+    this.fillDrillCombo();
+    const scroll = new Gtk.ScrolledWindow({ hscrollbar_policy: Gtk.PolicyType.NEVER });
+    scroll.add(box);
+    return scroll;
+  }
+
+  fillDrillCombo() {
+    const keep = this.drillCombo.get_active_id() || NS.TYPING_DRILLS[0].id;
+    this.drillCombo.remove_all();
+    for (const d of NS.TYPING_DRILLS) {
+      const best = (this.data.typingScores || {})[d.id];
+      this.drillCombo.append(d.id, `${d.title} (${d.level})` + (best ? ` — best ${best.accuracy}%, ${best.wpm} words a minute` : ""));
+    }
+    this.drillCombo.set_active_id(keep);
+  }
+
+  refreshKeyboardTab(withDrills) {
+    const found = Object.keys(this.data.keysFound || {}).filter(id => NS.getKey(id)).length;
+    const next = NS.TOUR_ORDER.findIndex(id => !(this.data.keysFound || {})[id]);
+    this.tourLbl.set_text(`You have found ${found} of ${NS.KEYS.length} keys. ` +
+      (next === -1 ? "You found every key. Start the tour over to practice again." : `The tour continues with ${NS.getKey(NS.TOUR_ORDER[next]).name}.`));
+    if (withDrills) this.fillDrillCombo();
+    if (!this.kbMode && !this.kbInfoLbl.get_text()) this.kbInfoLbl.set_text("Start the Key Explorer or the Guided Tour, or pick a typing drill below.");
+  }
+
+  kbSay(text, sound) {
+    this.kbInfoLbl.set_text(text);
+    this.statusLbl.set_text(text);
+    this.activeReadText = text;
+    if (sound) this.audio.play(sound);
+    this.say(text, true);
+  }
+
+  startKbMode(mode) {
+    this.kbMode = mode;
+    this.kbHeld.clear();
+    this.kbEscAt = 0;
+    this.notebook.set_current_page(KEYBOARD_PAGE);
+    this.kbInfoLbl.grab_focus();
+  }
+
+  stopKbMode(quiet) {
+    if (!this.kbMode) return;
+    const was = this.kbMode;
+    this.kbMode = null;
+    this.kbHeld.clear();
+    this.save();
+    if (this.tourLbl) this.refreshKeyboardTab();
+    if (!quiet) {
+      this.kbSay(was === "tour" ? "Guided Tour stopped. Your place is saved; press Start Guided Tour to go on." : "Key Explorer stopped.", "nav");
+      (was === "tour" ? this.btnTour : this.btnExplore).grab_focus();
+    }
+  }
+
+  startTour(over) {
+    const found = this.data.keysFound || (this.data.keysFound = {});
+    this.tourIdx = over ? 0 : Math.max(0, NS.TOUR_ORDER.findIndex(id => !found[id]));
+    this.startKbMode("tour");
+    this.kbSay("Guided Keyboard Tour. I will name each key and where it is; press it to go on. Press Escape then Space to skip a key, or Escape twice to stop. " + NS.tourPrompt(this.tourIdx), "nav");
+  }
+
+  markFound(k) {
+    if (!k) return;
+    const found = this.data.keysFound || (this.data.keysFound = {});
+    if (!found[k.id]) { found[k.id] = true; this.save(); }
+  }
+
+  modsText(mods, k) {
+    if (!k || k.group === "modifiers" || /shift|caps/.test(k.id)) return "";
+    const parts = [];
+    if (mods & Gdk.ModifierType.CONTROL_MASK) parts.push("Control");
+    if (mods & Gdk.ModifierType.MOD1_MASK) parts.push("Alt");
+    if (mods & Gdk.ModifierType.SHIFT_MASK) parts.push("Shift");
+    return parts.length ? "You held " + parts.join(" and ") + " with it. " : "";
+  }
+
+  // keycode is a GTK hardware keycode (Linux evdev number + 8).
+  handleKbKey(keycode, mods) {
+    const k = NS.findKeyByHardware(keycode);
+    const isEsc = k && k.id === "key-escape";
+    const now = GLib.get_monotonic_time();
+    if (this.kbMode === "explore") {
+      if (isEsc && this.kbEscAt && now - this.kbEscAt < 2000000) { this.kbEscAt = 0; this.stopKbMode(false); return; }
+      this.kbEscAt = isEsc ? now : 0;
+      this.markFound(k);
+      this.kbSay(this.modsText(mods, k) + NS.describeKey(k) + (isEsc ? " Press Escape again to stop the Key Explorer." : ""), "nav");
+      return;
+    }
+    if (this.kbMode !== "tour") return;
+    const target = NS.getKey(NS.TOUR_ORDER[this.tourIdx]);
+    if (this.kbEscAt) {
+      this.kbEscAt = 0;
+      if (isEsc) { this.stopKbMode(false); return; }
+      if (k && k.id === "key-space") { this.tourNext("Skipped " + target.name + ". "); return; }
+    }
+    if (k && k.id === target.id) {
+      this.markFound(k);
+      this.tourNext("Yes, that is " + k.name + ". " + k.does + " " + k.why + " ", "correct");
+      return;
+    }
+    if (isEsc) {
+      this.kbEscAt = now;
+      this.kbSay("Escape. Press Escape again to stop the tour, or Space to skip " + target.name + ". Any other key goes on.", "nav");
+      return;
+    }
+    this.kbSay("That was " + (k ? k.name : "a key that is not in the guide") + ". Try again: find " + target.name + ". " + target.where, "wrong");
+  }
+
+  tourNext(before, sound) {
+    this.tourIdx++;
+    if (this.tourIdx >= NS.TOUR_ORDER.length) {
+      this.kbMode = null;
+      this.save();
+      this.refreshKeyboardTab();
+      this.kbSay(before + "You finished the Guided Keyboard Tour and met every key on the keyboard. Well done!", "course_complete");
+      this.btnTour.grab_focus();
+      return;
+    }
+    this.refreshKeyboardTab();
+    this.kbSay(before + NS.tourPrompt(this.tourIdx), sound || "nav");
+  }
+
+  selectDrill(id) {
+    this.drill = NS.getDrill(id) || NS.TYPING_DRILLS[0];
+    this.drillLineLbl.set_text("Line to type: " + this.drill.text);
+    this.drillEntry.set_text("");
+    this.drillStart = 0;
+    this.drillResultLbl.set_text("");
+  }
+
+  hearDrill() {
+    if (!this.drill) return;
+    this.activeReadText = "Type: " + this.drill.spoken;
+    this.statusLbl.set_text(this.activeReadText);
+    this.say(this.activeReadText, true);
+    this.drillEntry.grab_focus();
+  }
+
+  checkDrill() {
+    if (!this.drill) return;
+    const typed = this.drillEntry.get_text();
+    if (!typed.trim()) { this.kbSay("Type the line first. Press Hear the Line to hear it again.", "wrong"); this.drillEntry.grab_focus(); return; }
+    const secs = this.drillStart ? (GLib.get_monotonic_time() - this.drillStart) / 1000000 : 1;
+    const r = NS.scoreTyping(this.drill.text, typed, secs);
+    const scores = this.data.typingScores || (this.data.typingScores = {});
+    const old = scores[this.drill.id];
+    scores[this.drill.id] = NS.betterTyping(old, { wpm: r.wpm, accuracy: r.accuracy });
+    const newBest = !old || scores[this.drill.id].accuracy !== old.accuracy || scores[this.drill.id].wpm !== old.wpm;
+    this.save();
+    const msg = NS.typingFeedback(this.drill.text, typed, r) + (newBest ? " That is your best on this drill." : "");
+    this.drillResultLbl.set_text(msg);
+    this.kbSay(msg, r.perfect ? "task_complete" : (r.accuracy >= 90 ? "correct" : "wrong"));
+    this.drillEntry.set_text("");
+    this.drillStart = 0;
+    const id = this.drill.id;
+    this.fillDrillCombo();
+    this.drillCombo.set_active_id(id);
+    this.drillResultLbl.set_text(msg);
+    this.drillEntry.grab_focus();
+  }
+
+  nextDrill() {
+    const i = NS.TYPING_DRILLS.findIndex(d => this.drill && d.id === this.drill.id);
+    const next = NS.TYPING_DRILLS[(i + 1) % NS.TYPING_DRILLS.length];
+    this.drillCombo.set_active_id(next.id);
+    this.hearDrill();
   }
 
   quit() {
