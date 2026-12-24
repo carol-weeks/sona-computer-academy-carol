@@ -34,7 +34,10 @@
       sounds: true,
       volume: 85,
       autoSpeak: false,
-      rate: 1.0
+      rate: 1.0,
+      askAtStart: false,
+      remindGuest: true,
+      sayWhenSaved: false
     }
   };
 
@@ -68,6 +71,8 @@
       acc.current = findLearner(acc, name);
     }
     if (acc.current && needsPassword(acc, acc.current)) acc.current = null;
+    // Setting "Ask who is learning each time the app opens": start with nobody signed in.
+    if (acc.current && out.settings && out.settings.askAtStart) acc.current = null;
     out.learners = acc.learners;
     out.current = acc.current;
     applyProgress(out, acc.current ? acc.learners[acc.current].progress : newProgress(""), acc.current || "");
@@ -88,7 +93,21 @@
   };
 
   // A guest's progress is not kept after the app closes.
+  // Sign In and Save Progress settings: tell the learner about saves when asked to.
+  var saveWatch = { key: null, switching: false, guestReminded: false };
+  function noticeAfterSave() {
+    var key = progressKey(state);
+    var changed = saveWatch.key !== null && key !== saveWatch.key && !saveWatch.switching;
+    saveWatch.key = key;
+    var msg = saveNotice(state.settings, !!state.current, changed, saveWatch.guestReminded);
+    if (!msg) return;
+    if (!state.current) saveWatch.guestReminded = true;
+    // Wait a moment so the message of the action itself is heard first.
+    setTimeout(function () { announce(msg, state.current ? "success" : "warn"); }, 1500);
+  }
+
   function saveState() {
+    noticeAfterSave();
     if (state.current && state.learners[state.current]) {
       state.lastSaved = new Date().toISOString();
       state.learners[state.current].progress = pickProgress(state, state.current);
@@ -1168,6 +1187,37 @@
         row.appendChild(rng);
         return row;
       })(),
+      el("h3", { text: "Sign In and Save Progress" }),
+      el("p", { text: state.current
+        ? "Signed in as " + state.current + ". Progress saves by itself. Last saved: " + spokenTime(state.lastSaved) + "."
+        : "You are learning as a guest, so your progress is not saved yet." }),
+      (function () {
+        var wrap = el("div", {});
+        [
+          ["askAtStart", "Ask who is learning each time the app opens", "Good for a shared device. The app opens on Sign In with nobody signed in."],
+          ["remindGuest", "Remind me to sign in when I learn as a guest", "The first time a guest finishes something, the app says that it is not saved yet."],
+          ["sayWhenSaved", "Say \"Progress saved\" after each automatic save", "Progress always saves by itself after every lecture, quiz, lab and flashcard deck. This only tells you when it happens."]
+        ].forEach(function (opt) {
+          var id = "set-" + opt[0];
+          var box = el("input", { type: "checkbox", id: id, "aria-describedby": id + "-help" });
+          box.checked = state.settings[opt[0]] !== false && !!state.settings[opt[0]];
+          box.addEventListener("change", function () {
+            state.settings[opt[0]] = box.checked;
+            if (opt[0] === "remindGuest") saveWatch.guestReminded = false;
+            saveState();
+            announce(opt[1] + (box.checked ? ": on." : ": off."));
+          });
+          wrap.appendChild(el("div", { class: "check-row" }, [
+            box,
+            el("label", { for: id, text: opt[1] }),
+            el("p", { id: id + "-help", class: "help-text", text: opt[2] })
+          ]));
+        });
+        return wrap;
+      })(),
+      el("div", { class: "btn-row" }, [
+        el("button", { type: "button", class: "btn-primary", text: "Open Sign In and Save", onClick: function () { switchView("account"); } })
+      ]),
       el("h3", { text: "Reset Progress" }),
       el("button", {
         type: "button",
@@ -1197,12 +1247,15 @@
 
   function useLearner(name) {
     saveState();
+    saveWatch.switching = true;
     state.current = name;
     applyProgress(state, name ? state.learners[name].progress : newProgress(""), name || "");
     state.lastSaved = name ? state.learners[name].savedAt || "" : "";
     session.mode = null;
     session.moduleSubView = "list";
     saveState();
+    saveWatch.switching = false;
+    saveWatch.guestReminded = false;
     render();
   }
 

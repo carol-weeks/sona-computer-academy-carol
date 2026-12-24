@@ -31,7 +31,7 @@ function readText(path) {
 const NS = (0, eval)(
   ["course_data.js", "sounds.js", "accounts.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
   "\n;({ LEVELS, MODULES, IT_QUESTIONS, TRANSLATOR_ITEMS, LAB_TASKS, FLASHCARDS, getModule, checkLabCommand, computeProgress, SOUND_NAMES, makeSound, wavBytes, " +
-  "newProgress, hasProgress, pickProgress, applyProgress, mergeProgress, fixAccounts, learnerNames, findLearner, needsPassword, checkPassword, createLearner, changePassword, makeBackup, readBackup, backupFileName, spokenTime })"
+  "newProgress, hasProgress, pickProgress, applyProgress, mergeProgress, fixAccounts, learnerNames, findLearner, needsPassword, checkPassword, createLearner, changePassword, makeBackup, readBackup, backupFileName, spokenTime, SIGN_IN_DEFAULTS, progressKey, saveNotice })"
 );
 
 if (ARGV.indexOf("--headless-check") !== -1) {
@@ -68,7 +68,7 @@ function screenReaderRunning() {
 function loadState() {
   let d = {};
   try { d = JSON.parse(readText(FILE)); } catch (e) { /* fresh */ }
-  const settings = Object.assign({}, DEFAULTS, d.settings || {});
+  const settings = Object.assign({}, DEFAULTS, NS.SIGN_IN_DEFAULTS, d.settings || {});
   if (settings.speakMenus === null) settings.speakMenus = !screenReaderRunning();
   let acc = NS.fixAccounts(d);
   if (!d.learners && NS.hasProgress(d)) {
@@ -79,6 +79,8 @@ function loadState() {
   }
   // A learner with a password must type it again each time the app opens.
   if (acc.current && NS.needsPassword(acc, acc.current)) acc.current = null;
+  // Setting "Ask who is learning each time the app opens": start with nobody signed in.
+  if (acc.current && settings.askAtStart) acc.current = null;
   const data = { settings, learners: acc.learners, current: acc.current, lastSaved: "" };
   NS.applyProgress(data, acc.current ? acc.learners[acc.current].progress : NS.newProgress(""), acc.current || "");
   if (acc.current) data.lastSaved = acc.learners[acc.current].savedAt || "";
@@ -167,6 +169,10 @@ class AcademyWin {
   constructor(app) {
     this.data = loadState();
     this.settings = this.data.settings;
+    this.savedKey = NS.progressKey(this.data);
+    this.guestReminded = false;
+    this.switching = false;
+    this.lastNotice = "";
     this.speaker = new Speaker();
     this.audio = new Audio(this.settings);
     this.win = new Gtk.ApplicationWindow({ application: app, title: NAME, default_width: 1080, default_height: 780 });
@@ -279,6 +285,23 @@ class AcademyWin {
     check(saved.indexOf('"pw"') === -1 && JSON.parse(saved).learners.Carol.hash.length === 64, "password stored only as a fingerprint");
     const again = loadState();
     check(again.current === "Josh" && Object.keys(again.learners).length === 2, "saved file loads again");
+    // Sign In and Save Progress settings
+    check(this.setAcctLbl.get_text().indexOf("Signed in as Josh") === 0, "Settings shows who is signed in");
+    this.chkSayWhenSaved.set_active(true);
+    this.selectModule(NS.MODULES[1], 0); this.completeCurrentLecture();
+    check(this.lastNotice === "Progress saved.", "says Progress saved when that setting is on");
+    this.chkSayWhenSaved.set_active(false);
+    this.selectModule(NS.MODULES[1], 1); this.completeCurrentLecture();
+    check(this.lastNotice === "", "quiet when that setting is off");
+    this.chkAskAtStart.set_active(true);
+    check(loadState().current === null, "ask at start opens with nobody signed in");
+    this.chkAskAtStart.set_active(false);
+    check(loadState().current === "Josh", "without it, Josh stays signed in");
+    this.signOut();
+    this.selectModule(NS.MODULES[2], 0); this.completeCurrentLecture();
+    check(this.lastNotice.indexOf("guest") !== -1, "a guest is reminded to sign in");
+    this.selectModule(NS.MODULES[2], 1); this.completeCurrentLecture();
+    check(this.lastNotice === "", "the guest is reminded only once");
     for (const [courseId, word] of [["linux-course", "Linux Course"], ["mac-course", "Mac Course"]]) {
       this.levelCombo.set_active_id(courseId);
       const rows = this.modList.get_children();
@@ -295,6 +318,15 @@ class AcademyWin {
   // A guest's progress is not written to disk.
   save() {
     const d = this.data;
+    // Tell the learner about the save if the Sign In and Save settings ask for it.
+    const key = NS.progressKey(d);
+    const changed = key !== this.savedKey && !this.switching;
+    this.savedKey = key;
+    this.lastNotice = NS.saveNotice(this.settings, !!d.current, changed, this.guestReminded);
+    if (this.lastNotice) {
+      if (!d.current) this.guestReminded = true;
+      this.noticeLater(this.lastNotice);
+    }
     if (d.current && d.learners[d.current]) {
       d.lastSaved = new Date().toISOString();
       d.learners[d.current].progress = NS.pickProgress(d, d.current);
@@ -901,7 +933,37 @@ class AcademyWin {
     box.pack_start(chkMenus, false, false, 0);
 
     box.pack_start(this.mkBtn("Test Congratulatory Sound", () => this.announce("Congratulations!", "module_complete"), null), false, false, 0);
-    return box;
+
+    // Sign In and Save Progress settings
+    const sv = this.mkSection(box, "Sign In and Save Progress");
+    this.setAcctLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true, selectable: true });
+    sv.pack_start(this.setAcctLbl, false, false, 0);
+    const mkChk = (label, key, desc, after) => {
+      const c = new Gtk.CheckButton({ label, active: !!this.settings[key] });
+      accName(c, label, desc);
+      c.connect("toggled", () => {
+        this.settings[key] = c.get_active();
+        this.save();
+        this.announce(label + (c.get_active() ? ": on." : ": off."), "nav");
+        if (after) after();
+      });
+      sv.pack_start(c, false, false, 0);
+      return c;
+    };
+    this.chkAskAtStart = mkChk("Ask who is learning each time the app opens", "askAtStart",
+      "Good for a shared computer. The app opens on Sign In and Save with nobody signed in.");
+    this.chkRemindGuest = mkChk("Remind me to sign in when I learn as a guest", "remindGuest",
+      "The first time a guest finishes something, the app says that it is not saved yet.", () => { this.guestReminded = false; });
+    this.chkSayWhenSaved = mkChk("Say \"Progress saved\" after each automatic save", "sayWhenSaved",
+      "Progress always saves by itself after every lecture, quiz, lab and flashcard deck. This only tells you when it happens.");
+    const svRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    svRow.pack_start(this.mkBtn("Open Sign In and Save", () => this.notebook.set_current_page(ACCOUNT_PAGE), "Sign in, make a learner, change your password, or save a backup"), false, false, 0);
+    svRow.pack_start(this.mkBtn("Save Progress Now", () => this.saveNow(), "Save the signed-in learner's progress right away"), false, false, 0);
+    sv.pack_start(svRow, false, false, 0);
+
+    const scroll = new Gtk.ScrolledWindow({ hscrollbar_policy: Gtk.PolicyType.NEVER });
+    scroll.add(box);
+    return scroll;
   }
 
   // ---- Tab 8: Sign In and Save ----
@@ -1011,12 +1073,29 @@ class AcademyWin {
     }
     this.acctOld.set_sensitive(!!d.current && NS.needsPassword(d, d.current));
     this.headerTitle.set_text(NAME + " — Windows, Linux (Sona OS) & IT" + (d.current ? " — " + d.current : " — Guest"));
+    if (this.setAcctLbl) {
+      this.setAcctLbl.set_text(d.current
+        ? "Signed in as " + d.current + ". Progress saves by itself. Last saved: " + NS.spokenTime(d.lastSaved) + "."
+        : "You are learning as a guest, so your progress is not saved yet.");
+    }
+  }
+
+  // Adds a short note after the message the current action shows (and speaks it after, if speaking is on).
+  noticeLater(msg) {
+    GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+      if (this.closing) return GLib.SOURCE_REMOVE;
+      const old = this.statusLbl.get_text();
+      this.statusLbl.set_text(old && old.indexOf(msg) === -1 ? old + " " + msg : msg);
+      if (this.settings.speech && this.settings.speakMenus) this.speaker.say(msg, false, this.settings.rate);
+      return GLib.SOURCE_REMOVE;
+    });
   }
 
   // Show another learner's progress (or a fresh guest) everywhere in the window.
   useLearner(name) {
     const d = this.data;
     this.save();
+    this.switching = true;
     d.current = name;
     NS.applyProgress(d, name ? d.learners[name].progress : NS.newProgress(""), name || "");
     d.lastSaved = name ? d.learners[name].savedAt || "" : "";
@@ -1027,6 +1106,8 @@ class AcademyWin {
     for (const btn of this.examBtns) btn.set_sensitive(false);
     this.btnExamNext.set_sensitive(false);
     this.save();
+    this.switching = false;
+    this.guestReminded = false;
     this.refreshProgressHeader();
     this.refreshProgressTab();
     this.selectModule(this.selectedModule, this.lectureIdx);
@@ -1142,6 +1223,7 @@ class AcademyWin {
   }
 
   quit() {
+    this.closing = true;
     this.save();
     this.audio.stopAll();
     this.speaker.close();

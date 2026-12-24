@@ -410,3 +410,22 @@ textarea {
 input[type="file"] {
   min-height: 48px;
 }
+
+.check-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 10px 0;
+}
+
+.check-row input[type="checkbox"] {
+  width: 28px;
+  height: 28px;
+}
+
+.check-row .help-text {
+  grid-column: 2;
+  margin: 0;
+  font-size: 0.9em;
+}

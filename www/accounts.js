@@ -223,6 +223,30 @@ function spokenTime(iso) {
   return months[d.getMonth()] + " " + d.getDate() + ", " + h + ":" + (m < 10 ? "0" : "") + m + " " + ampm;
 }
 
+// ---- Sign In and Save Progress settings (1.2.0) ----
+// askAtStart: always open on the sign-in page with nobody signed in (for a shared computer).
+// remindGuest: tell a guest once that their progress is not saved yet (on unless turned off).
+// sayWhenSaved: say "Progress saved." after each automatic save of a signed-in learner.
+var SIGN_IN_DEFAULTS = { askAtStart: false, remindGuest: true, sayWhenSaved: false };
+
+// A fingerprint of the progress only, so a save can tell if anything was finished.
+function progressKey(obj) {
+  var p = pickProgress(obj, "");
+  delete p.learnerName;
+  return JSON.stringify(p);
+}
+
+// What to tell the learner after a save. An empty string means say nothing.
+function saveNotice(settings, signedIn, progressChanged, guestReminded) {
+  settings = settings || {};
+  if (!progressChanged) return "";
+  if (signedIn) return settings.sayWhenSaved ? "Progress saved." : "";
+  if (settings.remindGuest !== false && !guestReminded) {
+    return "You are learning as a guest, so this is not saved yet. Open Sign In and Save to keep your progress.";
+  }
+  return "";
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     PROGRESS_KEYS: PROGRESS_KEYS,
@@ -246,6 +270,9 @@ if (typeof module !== "undefined" && module.exports) {
     makeBackup: makeBackup,
     readBackup: readBackup,
     backupFileName: backupFileName,
-    spokenTime: spokenTime
+    spokenTime: spokenTime,
+    SIGN_IN_DEFAULTS: SIGN_IN_DEFAULTS,
+    progressKey: progressKey,
+    saveNotice: saveNotice
   };
 }
