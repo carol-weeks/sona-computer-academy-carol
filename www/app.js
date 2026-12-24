@@ -1411,13 +1411,24 @@
     ]));
 
     var drill = getDrill(kb.drillId) || TYPING_DRILLS[0];
-    var sel = el("select", { id: "kb-drill" }, TYPING_DRILLS.map(function (d) {
-      var best = (state.typingScores || {})[d.id];
-      return el("option", { value: d.id, text: d.title + " (" + d.level + ")" + (best ? ", best " + best.accuracy + "%, " + best.wpm + " words a minute" : "") });
+    var set = practiceSetOf(drill.id) || PRACTICE_SETS[0];
+    var scores = state.typingScores || {};
+    var setSel = el("select", { id: "kb-set" }, PRACTICE_SETS.map(function (st) {
+      var done = st.items.filter(function (d) { return scores[d.id] && scores[d.id].accuracy >= 90; }).length;
+      return el("option", { value: st.id, text: st.name + ", " + done + " of " + st.items.length + " done" });
+    }));
+    setSel.value = set.id;
+    setSel.addEventListener("change", function () {
+      kb.drillId = getPracticeSet(setSel.value).items[0].id; kb.result = ""; kb.drillStart = 0;
+      render(); focusId("kb-set");
+    });
+    var sel = el("select", { id: "kb-drill" }, set.items.map(function (d) {
+      var best = scores[d.id];
+      return el("option", { value: d.id, text: (set.id === "warmup" ? d.title + " (" + d.level + ")" : d.title + ": " + d.text) + (best ? ", best " + best.accuracy + "%, " + best.wpm + " words a minute" : "") });
     }));
     sel.value = drill.id;
     sel.addEventListener("change", function () { kb.drillId = sel.value; kb.result = ""; kb.drillStart = 0; render(); focusId("kb-drill"); });
-    var input = el("input", { type: "text", id: "kb-typed", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+    var input = el("input", { type: "text", id: "kb-typed", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "aria-describedby": "kb-line kb-guide" });
     input.addEventListener("input", function () { if (!kb.drillStart && input.value) kb.drillStart = Date.now(); });
     var check = function () {
       if (!input.value.trim()) { kbSay("Type the line first. Press Hear the Line to hear it again.", "warn", "wrong"); input.focus(); return; }
@@ -1429,27 +1440,34 @@
       var best = state.typingScores[drill.id];
       var newBest = !old || best.accuracy !== old.accuracy || best.wpm !== old.wpm;
       saveState();
-      kb.result = typingFeedback(drill.text, input.value, r) + (newBest ? " That is your best on this drill." : "");
+      kb.result = typingFeedback(drill.text, input.value, r) + (newBest ? " That is your best on this lesson." : "");
       kb.drillStart = 0;
       render();
       focusId("kb-typed");
       kbSay(kb.result, r.accuracy >= 90 ? "success" : "warn", r.perfect ? "task_complete" : (r.accuracy >= 90 ? "correct" : "wrong"));
     };
     input.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); check(); } });
+    var say = function (text) { speakText(text); announce(text); input.focus(); };
 
     main.appendChild(el("section", { class: "card" }, [
-      el("h3", { text: "Typing Practice" }),
-      el("div", { class: "field-row" }, [el("label", { for: "kb-drill", text: "Drill:" }), sel]),
+      el("h3", { text: "Typing Practice and Sentence Lessons" }),
+      el("p", { text: "Start with the warm-up drills, then work through 110 sentence lessons in 11 stages, from simple sentences to compound, complex, and compound-complex sentences, quotations, and web symbols. Every lesson tells you what each punctuation mark is and where its key is." }),
+      el("div", { class: "field-row" }, [el("label", { for: "kb-set", text: "Lessons:" }), setSel]),
+      el("p", { id: "kb-set-about", text: set.about }),
+      el("div", { class: "field-row" }, [el("label", { for: "kb-drill", text: "Lesson:" }), sel]),
       el("p", { id: "kb-line", class: "code-box", text: "Line to type: " + drill.text }),
+      el("p", { id: "kb-guide", class: "kb-guide", text: drill.guide }),
       el("div", { class: "field-row" }, [el("label", { for: "kb-typed", text: "Type the line here, then press Enter:" }), input]),
       el("div", { class: "btn-row" }, [
-        el("button", { type: "button", class: "btn-secondary", text: "Hear the Line", onClick: function () { speakText("Type: " + drill.spoken); announce("Type: " + drill.spoken); input.focus(); } }),
+        el("button", { type: "button", class: "btn-secondary", text: "Hear the Line", onClick: function () { say("Type: " + drill.spoken + ". " + drill.guide); } }),
+        el("button", { type: "button", class: "btn-secondary", text: "Hear the Punctuation", onClick: function () { say(drill.guide); } }),
         el("button", { type: "button", class: "btn-primary", text: "Check My Typing", onClick: check }),
-        el("button", { type: "button", class: "btn-secondary", text: "Next Drill", onClick: function () {
-          var i = TYPING_DRILLS.indexOf(drill);
-          kb.drillId = TYPING_DRILLS[(i + 1) % TYPING_DRILLS.length].id; kb.result = ""; kb.drillStart = 0;
+        el("button", { type: "button", class: "btn-secondary", text: "Next Lesson", onClick: function () {
+          var next = nextPracticeItem(drill.id);
+          var newSet = practiceSetOf(next.id) !== set;
+          kb.drillId = next.id; kb.result = ""; kb.drillStart = 0;
           render(); focusId("kb-typed");
-          announce("Next drill: " + getDrill(kb.drillId).title + ". Type: " + getDrill(kb.drillId).spoken);
+          announce((newSet ? "Next: " + practiceSetOf(next.id).name + ". " + practiceSetOf(next.id).about + " " : "") + "Type: " + next.spoken + ". " + next.guide);
         } })
       ]),
       kb.result ? el("p", { id: "kb-result", class: "banner", text: kb.result }) : null

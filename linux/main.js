@@ -33,7 +33,7 @@ const NS = (0, eval)(
   ["course_data.js", "sounds.js", "accounts.js", "keyboard.js", "achievements.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
   "\n;({ LEVELS, MODULES, IT_QUESTIONS, TRANSLATOR_ITEMS, LAB_TASKS, FLASHCARDS, getModule, checkLabCommand, computeProgress, SOUND_NAMES, makeSound, wavBytes, " +
   "newProgress, hasProgress, pickProgress, applyProgress, mergeProgress, fixAccounts, learnerNames, findLearner, needsPassword, checkPassword, createLearner, changePassword, makeBackup, readBackup, backupFileName, spokenTime, SIGN_IN_DEFAULTS, progressKey, saveNotice, betterTyping, " +
-  "KEY_GROUPS, KEYS, TOUR_ORDER, TYPING_DRILLS, findKeyByHardware, getKey, getDrill, describeKey, tourPrompt, scoreTyping, typingFeedback, " +
+  "KEY_GROUPS, KEYS, TOUR_ORDER, TYPING_DRILLS, findKeyByHardware, getKey, getDrill, describeKey, tourPrompt, scoreTyping, typingFeedback, SENTENCE_LESSONS, PRACTICE_SETS, getPracticeSet, practiceSetOf, nextPracticeItem, " +
   "computeAchievements, earnedAchievementIds, newAchievements, achievementMessage, achievementSummary, achievementLine })"
 );
 
@@ -357,6 +357,13 @@ class AcademyWin {
     check(this.achList.get_children().length === NS.computeAchievements({}).length && this.achSummaryLbl.get_text().indexOf("You have earned") === 0, "Progress tab lists every achievement");
     this.save();
     check(this.lastAchievement === "", "nothing new, nothing announced");
+    // Sentence lessons
+    check(NS.SENTENCE_LESSONS.length === 110 && NS.PRACTICE_SETS.length === 12, "110 sentence lessons in 11 stages");
+    this.setCombo.set_active_id("questions");
+    check(this.drill.id === "sentence-questions-1" && this.drillGuideLbl.get_text().indexOf("Question mark (?): hold Left Shift and press the Slash key") !== -1, "a question lesson explains the question mark and where it is");
+    this.drillCombo.set_active_id("sentence-questions-10");
+    this.nextDrill();
+    check(this.drill.id === "sentence-exclamations-1" && this.setCombo.get_active_id() === "exclamations", "Next Lesson goes on to the next stage");
     this.notebook.set_current_page(0);
     print("SELFTEST " + (out.some(l => l.startsWith("FAIL")) ? "FAILED" : "PASSED") + "\n" + out.join("\n"));
     this.quit();
@@ -1350,12 +1357,29 @@ class AcademyWin {
     tRow.pack_start(this.btnTourOver, false, false, 0);
     tour.pack_start(tRow, false, false, 0);
 
-    const tp = this.mkSection(box, "Typing Practice");
+    const tp = this.mkSection(box, "Typing Practice and Sentence Lessons");
+    tp.pack_start(new Gtk.Label({ xalign: 0, wrap: true, label: "Start with the warm-up drills, then work through 110 sentence lessons in 11 stages, from simple sentences to compound, complex, and compound-complex sentences, quotations, and web symbols. Every lesson tells you what each punctuation mark is and where its key is." }), false, false, 0);
+    const sRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    const sLbl = new Gtk.Label({ label: "_Lessons:", use_underline: true, xalign: 0 });
+    this.setCombo = new Gtk.ComboBoxText({ hexpand: true });
+    sLbl.set_mnemonic_widget(this.setCombo);
+    accName(this.setCombo, "Lesson set", "Warm-up drills or one of the 11 sentence stages");
+    this.setCombo.connect("changed", () => {
+      const set = NS.getPracticeSet(this.setCombo.get_active_id());
+      if (!set || this.fillingSets) return;
+      this.setAboutLbl.set_text(set.about);
+      this.fillDrillCombo(set.items[0].id);
+    });
+    sRow.pack_start(sLbl, false, false, 0);
+    sRow.pack_start(this.setCombo, true, true, 0);
+    tp.pack_start(sRow, false, false, 0);
+    this.setAboutLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    tp.pack_start(this.setAboutLbl, false, false, 0);
     const dRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
-    const dLbl = new Gtk.Label({ label: "_Drill:", use_underline: true, xalign: 0 });
+    const dLbl = new Gtk.Label({ label: "Less_on:", use_underline: true, xalign: 0 });
     this.drillCombo = new Gtk.ComboBoxText({ hexpand: true });
     dLbl.set_mnemonic_widget(this.drillCombo);
-    accName(this.drillCombo, "Typing drill", "Choose a line to practice");
+    accName(this.drillCombo, "Lesson", "Choose a line to practice");
     this.drillCombo.connect("changed", () => this.selectDrill(this.drillCombo.get_active_id()));
     dRow.pack_start(dLbl, false, false, 0);
     dRow.pack_start(this.drillCombo, true, true, 0);
@@ -1363,15 +1387,19 @@ class AcademyWin {
     this.drillLineLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true, selectable: true });
     accName(this.drillLineLbl, "Line to type", null);
     tp.pack_start(this.drillLineLbl, false, false, 0);
+    this.drillGuideLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true, selectable: true });
+    accName(this.drillGuideLbl, "Punctuation guide", "What each punctuation mark is and where its key is");
+    tp.pack_start(this.drillGuideLbl, false, false, 0);
     this.drillEntry = this.mkEntry(tp, "_Type the line here, then press Enter:", false, "The timer starts with your first key");
     this.drillEntry.connect("changed", () => {
       if (!this.drillStart && this.drillEntry.get_text()) this.drillStart = GLib.get_monotonic_time();
     });
     this.drillEntry.connect("activate", () => this.checkDrill());
     const pRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
-    pRow.pack_start(this.mkBtn("Hear the Line", () => this.hearDrill(), "Speak the line slowly, with its punctuation"), false, false, 0);
+    pRow.pack_start(this.mkBtn("Hear the Line", () => this.hearDrill(), "Speak the line with its punctuation, then where each punctuation key is"), false, false, 0);
+    pRow.pack_start(this.mkBtn("Hear the Punctuation", () => this.hearGuide(), "What each punctuation mark in this line is and where its key is"), false, false, 0);
     pRow.pack_start(this.mkBtn("Check My Typing", () => this.checkDrill(), "Same as pressing Enter in the typing box"), false, false, 0);
-    pRow.pack_start(this.mkBtn("Next Drill", () => this.nextDrill(), null), false, false, 0);
+    pRow.pack_start(this.mkBtn("Next Lesson", () => this.nextDrill(), "Go to the next lesson and hear it"), false, false, 0);
     tp.pack_start(pRow, false, false, 0);
     this.drillResultLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true, selectable: true });
     tp.pack_start(this.drillResultLbl, false, false, 0);
@@ -1382,12 +1410,24 @@ class AcademyWin {
     return scroll;
   }
 
-  fillDrillCombo() {
-    const keep = this.drillCombo.get_active_id() || NS.TYPING_DRILLS[0].id;
+  // Fills both menus. selectId picks a lesson (and its set); otherwise the current lesson stays.
+  fillDrillCombo(selectId) {
+    const keep = selectId || this.drillCombo.get_active_id() || NS.TYPING_DRILLS[0].id;
+    const set = NS.practiceSetOf(keep) || NS.PRACTICE_SETS[0];
+    const scores = this.data.typingScores || {};
+    this.fillingSets = true;
+    this.setCombo.remove_all();
+    for (const st of NS.PRACTICE_SETS) {
+      const done = st.items.filter(d => scores[d.id] && scores[d.id].accuracy >= 90).length;
+      this.setCombo.append(st.id, `${st.name} — ${done} of ${st.items.length} done`);
+    }
+    this.setCombo.set_active_id(set.id);
+    this.fillingSets = false;
+    this.setAboutLbl.set_text(set.about);
     this.drillCombo.remove_all();
-    for (const d of NS.TYPING_DRILLS) {
-      const best = (this.data.typingScores || {})[d.id];
-      this.drillCombo.append(d.id, `${d.title} (${d.level})` + (best ? ` — best ${best.accuracy}%, ${best.wpm} words a minute` : ""));
+    for (const d of set.items) {
+      const best = scores[d.id];
+      this.drillCombo.append(d.id, (set.id === "warmup" ? `${d.title} (${d.level})` : `${d.title}: ${d.text}`) + (best ? ` — best ${best.accuracy}%, ${best.wpm} words a minute` : ""));
     }
     this.drillCombo.set_active_id(keep);
   }
@@ -1501,14 +1541,23 @@ class AcademyWin {
   selectDrill(id) {
     this.drill = NS.getDrill(id) || NS.TYPING_DRILLS[0];
     this.drillLineLbl.set_text("Line to type: " + this.drill.text);
+    this.drillGuideLbl.set_text(this.drill.guide);
     this.drillEntry.set_text("");
     this.drillStart = 0;
     this.drillResultLbl.set_text("");
   }
 
+  hearGuide() {
+    if (!this.drill) return;
+    this.activeReadText = this.drill.guide;
+    this.statusLbl.set_text(this.activeReadText);
+    this.say(this.activeReadText, true);
+    this.drillEntry.grab_focus();
+  }
+
   hearDrill() {
     if (!this.drill) return;
-    this.activeReadText = "Type: " + this.drill.spoken;
+    this.activeReadText = "Type: " + this.drill.spoken + ". " + this.drill.guide;
     this.statusLbl.set_text(this.activeReadText);
     this.say(this.activeReadText, true);
     this.drillEntry.grab_focus();
@@ -1530,17 +1579,19 @@ class AcademyWin {
     this.kbSay(msg, r.perfect ? "task_complete" : (r.accuracy >= 90 ? "correct" : "wrong"));
     this.drillEntry.set_text("");
     this.drillStart = 0;
-    const id = this.drill.id;
-    this.fillDrillCombo();
-    this.drillCombo.set_active_id(id);
+    this.fillDrillCombo(this.drill.id);
     this.drillResultLbl.set_text(msg);
     this.drillEntry.grab_focus();
   }
 
   nextDrill() {
-    const i = NS.TYPING_DRILLS.findIndex(d => this.drill && d.id === this.drill.id);
-    const next = NS.TYPING_DRILLS[(i + 1) % NS.TYPING_DRILLS.length];
-    this.drillCombo.set_active_id(next.id);
+    const next = NS.nextPracticeItem(this.drill ? this.drill.id : "");
+    const newSet = NS.practiceSetOf(next.id) !== NS.practiceSetOf(this.drill ? this.drill.id : "");
+    this.fillDrillCombo(next.id);
+    if (newSet) {
+      const set = NS.practiceSetOf(next.id);
+      this.say("Next: " + set.name + ". " + set.about, true);
+    }
     this.hearDrill();
   }
 

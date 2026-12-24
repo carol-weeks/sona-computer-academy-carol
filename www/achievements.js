@@ -21,10 +21,10 @@ var ACH_MAX_REAL_WPM = 200;
 
 function achData() {
   if (typeof MODULES !== "undefined") {
-    return { MODULES: MODULES, LEVELS: LEVELS, LAB_TASKS: LAB_TASKS, FLASHCARDS: FLASHCARDS, KEYS: KEYS, TYPING_DRILLS: TYPING_DRILLS, computeProgress: computeProgress };
+    return { MODULES: MODULES, LEVELS: LEVELS, LAB_TASKS: LAB_TASKS, FLASHCARDS: FLASHCARDS, KEYS: KEYS, TYPING_DRILLS: TYPING_DRILLS, SENTENCE_STAGES: SENTENCE_STAGES, SENTENCE_LESSONS: SENTENCE_LESSONS, computeProgress: computeProgress };
   }
   var c = require("./course_data.js"), k = require("./keyboard.js");
-  return { MODULES: c.MODULES, LEVELS: c.LEVELS, LAB_TASKS: c.LAB_TASKS, FLASHCARDS: c.FLASHCARDS, KEYS: k.KEYS, TYPING_DRILLS: k.TYPING_DRILLS, computeProgress: c.computeProgress };
+  return { MODULES: c.MODULES, LEVELS: c.LEVELS, LAB_TASKS: c.LAB_TASKS, FLASHCARDS: c.FLASHCARDS, KEYS: k.KEYS, TYPING_DRILLS: k.TYPING_DRILLS, SENTENCE_STAGES: k.SENTENCE_STAGES, SENTENCE_LESSONS: k.SENTENCE_LESSONS, computeProgress: c.computeProgress };
 }
 
 function achCount(obj) {
@@ -42,6 +42,10 @@ function achievementList() {
   var realScores = function (st) {
     var t = st.typingScores || {};
     return Object.keys(t).map(function (id) { return t[id]; }).filter(function (r) { return r && Number(r.wpm) <= ACH_MAX_REAL_WPM; });
+  };
+  var goodLessons = function (st, minAcc) {
+    var t = st.typingScores || {};
+    return D.SENTENCE_LESSONS.filter(function (l) { var r = t[l.id]; return r && Number(r.accuracy) >= minAcc && Number(r.wpm) <= ACH_MAX_REAL_WPM; });
   };
   var bestWpm = function (st, minAcc) {
     return realScores(st).filter(function (r) { return Number(r.accuracy) >= minAcc; }).reduce(function (b, r) { return Math.max(b, Number(r.wpm) || 0); }, 0);
@@ -83,6 +87,9 @@ function achievementList() {
     { id: "wpm-30", group: "Typing", name: "Speedy Fingers", desc: "Type 30 words a minute with at least 90 percent accuracy.", check: function (st) { return [Math.min(bestWpm(st, 90), 30), 30]; } },
     { id: "wpm-50", group: "Typing", name: "Lightning Fingers", desc: "Type 50 words a minute with at least 95 percent accuracy.", check: function (st) { return [Math.min(bestWpm(st, 95), 50), 50]; } },
     { id: "drills-all", group: "Typing", name: "Drill Master", desc: "Finish every typing drill with at least 90 percent accuracy.", check: function (st) { var t = st.typingScores || {}; return [D.TYPING_DRILLS.filter(function (d) { return t[d.id] && Number(t[d.id].accuracy) >= 90 && Number(t[d.id].wpm) <= ACH_MAX_REAL_WPM; }).length, D.TYPING_DRILLS.length]; } },
+    { id: "sentence-1", group: "Sentence Lessons", name: "Sentence Starter", desc: "Finish your first sentence lesson.", check: function (st) { return [goodLessons(st, 0).length ? 1 : 0, 1]; } },
+    { id: "sentence-stage", group: "Sentence Lessons", name: "Sentence Builder", desc: "Finish all 10 lessons of any sentence stage with at least 90 percent accuracy.", check: function (st) { var good = goodLessons(st, 90); return [D.SENTENCE_STAGES.reduce(function (b, s) { return Math.max(b, good.filter(function (l) { return l.stage === s.id; }).length); }, 0), 10]; } },
+    { id: "sentence-all", group: "Sentence Lessons", name: "Sentence Master", desc: "Finish all 110 sentence lessons with at least 90 percent accuracy.", check: function (st) { return [goodLessons(st, 90).length, D.SENTENCE_LESSONS.length]; } },
     { id: "certificate", group: "Certificate", name: "Graduate", desc: "Unlock the Sona Computer Academy certificate.", check: function (st) { return [D.computeProgress(st).certificateUnlocked ? 1 : 0, 1]; } }
   );
   return list;

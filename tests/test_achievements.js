@@ -6,10 +6,10 @@ const C = require("../www/course_data.js");
 const K = require("../www/keyboard.js");
 
 const none = A.computeAchievements({});
-assert.strictEqual(none.length, 34, "Expected 34 achievements");
+assert.strictEqual(none.length, 37, "Expected 37 achievements");
 assert.strictEqual(new Set(none.map(a => a.id)).size, none.length, "ids must be unique");
 assert(none.every(a => !a.earned && a.name && a.desc && a.group && a.need >= 1), "nothing is earned at the start");
-assert.strictEqual(A.achievementSummary({}), "You have earned 0 of 34 achievements.");
+assert.strictEqual(A.achievementSummary({}), "You have earned 0 of 37 achievements.");
 for (const lvl of C.LEVELS) assert(none.some(a => a.id === "level-" + lvl.id), "every level and course has an achievement: " + lvl.id);
 
 // First lecture and a perfect quiz.
@@ -42,14 +42,21 @@ assert(A.earnedAchievementIds({ typingScores: { d: { wpm: 35, accuracy: 92 } } }
 assert(!A.earnedAchievementIds({ typingScores: { d: { wpm: 35, accuracy: 85 } } }).includes("wpm-30"), "speed needs 90 percent accuracy");
 assert.deepStrictEqual(A.earnedAchievementIds({ typingScores: { d: { wpm: 400, accuracy: 100 } } }), [], "impossible speeds (pasted text) do not count");
 
+// Sentence lessons.
+const stage = {}; K.SENTENCE_LESSONS.filter(l => l.stage === "questions").forEach(l => { stage[l.id] = { wpm: 25, accuracy: 95 }; });
+const sIds = A.earnedAchievementIds({ typingScores: stage });
+assert(sIds.includes("sentence-1") && sIds.includes("sentence-stage") && !sIds.includes("sentence-all"));
+const nine = Object.assign({}, stage, { "sentence-questions-10": { wpm: 25, accuracy: 80 } });
+assert(!A.earnedAchievementIds({ typingScores: nine }).includes("sentence-stage"), "a stage needs all 10 at 90 percent");
+
 // Everything done earns everything.
 const full = { completedLectures: {}, quizScores: {}, completedLabs: {}, completedDecks: {}, practicedTranslator: {}, itBestScore: 100, keysFound: allKeys, typingScores: {} };
 C.MODULES.forEach(m => { m.lectures.forEach(l => { full.completedLectures[l.id] = true; }); full.quizScores[m.id] = 100; });
 C.LAB_TASKS.forEach(t => { full.completedLabs[t.id] = true; });
 C.FLASHCARDS.forEach(f => { full.completedDecks[f.deck] = true; });
 C.TRANSLATOR_ITEMS.forEach(t => { full.practicedTranslator[t.id] = true; });
-K.TYPING_DRILLS.forEach(d => { full.typingScores[d.id] = { wpm: 60, accuracy: 100 }; });
-assert.strictEqual(A.earnedAchievementIds(full).length, 34, "everything done earns all 34");
-assert.strictEqual(A.achievementSummary(full), "You have earned 34 of 34 achievements.");
+K.TYPING_DRILLS.concat(K.SENTENCE_LESSONS).forEach(d => { full.typingScores[d.id] = { wpm: 60, accuracy: 100 }; });
+assert.strictEqual(A.earnedAchievementIds(full).length, 37, "everything done earns all 37");
+assert.strictEqual(A.achievementSummary(full), "You have earned 37 of 37 achievements.");
 
-console.log("ACHIEVEMENT TESTS PASSED: 34 achievements.");
+console.log("ACHIEVEMENT TESTS PASSED: 37 achievements.");

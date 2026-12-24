@@ -45,6 +45,35 @@ r = K.scoreTyping("Hi there.", "Hi", 3);
 assert(K.typingFeedback("Hi there.", "Hi", r).indexOf("stopped early") !== -1);
 assert.strictEqual(K.scoreTyping("abc", "abc   ", 2).errors, 0, "trailing spaces do not count");
 
+// Sentence lessons: 110 in 11 stages, simple to compound-complex and beyond.
+assert.strictEqual(K.SENTENCE_STAGES.length, 11);
+assert.strictEqual(K.SENTENCE_LESSONS.length, 110);
+assert.deepStrictEqual(K.SENTENCE_STAGES.slice(0, 1).concat(K.SENTENCE_STAGES.slice(4, 8)).map(s => s.id), ["simple", "compound", "semicolons", "complex", "compound-complex"]);
+assert(K.SENTENCE_STAGES.every(s => s.lines.length === 10 && s.name && s.about));
+assert.strictEqual(new Set(K.SENTENCE_LESSONS.map(l => l.id)).size, 110);
+assert.strictEqual(new Set(K.SENTENCE_LESSONS.map(l => l.text)).size, 110, "no repeated sentences");
+const allIds = K.TYPING_DRILLS.concat(K.SENTENCE_LESSONS).map(d => d.id);
+assert.strictEqual(new Set(allIds).size, allIds.length, "drill and lesson ids do not clash");
+for (const l of K.SENTENCE_LESSONS) {
+  assert(/^[A-Z"]/.test(l.text) && /[.?!"]$/.test(l.text), `${l.id} starts with a capital and ends with punctuation`);
+  assert(/^[A-Za-z0-9 .,?!;:'"()@#$%&*\/_=+~|-]+$/.test(l.text), `${l.id} uses only keys on a US keyboard`);
+  assert.strictEqual(K.getDrill(l.id), l);
+  // Every punctuation mark in the sentence is named and located in its guide.
+  for (const c of new Set(l.text.replace(/[A-Za-z0-9 ]/g, ""))) {
+    const info = K.PUNCT_INFO[c];
+    assert(info, `${l.id}: no guide for ${c}`);
+    assert(l.guide.indexOf(info[0] + " (" + c + "): ") !== -1, `${l.id}: guide misses ${info[0]}`);
+    assert(/(row|top left|above Enter)/.test(info[1]) && /finger/.test(info[1]), `${info[0]} says where the key is and which finger`);
+  }
+  assert(l.guide.indexOf("Capital letters: hold the Shift key") !== -1, `${l.id}: guide explains capitals`);
+}
+assert.strictEqual(K.getDrill("sentence-questions-1").guide.indexOf("Punctuation in this line: Question mark (?): hold Left Shift and press the Slash key"), 0);
+assert(K.TYPING_DRILLS.every(d => d.guide), "warm-up drills have guides too");
+assert.strictEqual(K.speakTyping("Josh's file is notes.txt, I think."), "capital Josh apostrophe s file is notes dot txt comma capital I think period");
+assert.strictEqual(K.PRACTICE_SETS.length, 12);
+assert.strictEqual(K.nextPracticeItem("drill-sentence").id, "sentence-simple-1", "warm-up leads into Stage 1");
+assert.strictEqual(K.nextPracticeItem("sentence-simple-10").id, "sentence-lists-1", "each stage leads into the next");
+
 // Typing scores and found keys travel with each learner's progress.
 const p = A.newProgress("Carol");
 assert.deepStrictEqual(p.typingScores, {});
@@ -58,4 +87,4 @@ assert(m.keysFound["key-f"] && m.keysFound["key-j"]);
 assert.deepStrictEqual(A.betterTyping({ wpm: 20, accuracy: 95 }, { wpm: 25, accuracy: 95 }), { wpm: 25, accuracy: 95 }, "same accuracy, faster wins");
 assert(A.hasProgress({ keysFound: { "key-f": true } }));
 
-console.log("KEYBOARD TESTS PASSED: " + K.KEYS.length + " keys, " + K.TYPING_DRILLS.length + " drills.");
+console.log("KEYBOARD TESTS PASSED: " + K.KEYS.length + " keys, " + K.TYPING_DRILLS.length + " drills, " + K.SENTENCE_LESSONS.length + " sentence lessons.");

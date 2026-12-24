@@ -328,6 +328,9 @@ var TYPING_DRILLS = [
 
 var getDrill = function (id) {
   for (var i = 0; i < TYPING_DRILLS.length; i++) if (TYPING_DRILLS[i].id === id) return TYPING_DRILLS[i];
+  if (typeof SENTENCE_LESSONS !== "undefined") {
+    for (var j = 0; j < SENTENCE_LESSONS.length; j++) if (SENTENCE_LESSONS[j].id === id) return SENTENCE_LESSONS[j];
+  }
   return null;
 };
 
@@ -379,10 +382,153 @@ function spokenChar(c) {
   return c;
 }
 
+
+// ---- Sentence Lessons (110 lessons in 11 stages, added in 1.2.0) ----
+// Every lesson tells you what each punctuation mark is and where its key is.
+
+var PUNCT_INFO = {
+  ".": ["Period", "press the Period key on the bottom letter row, right of the Comma key, with your right ring finger"],
+  ",": ["Comma", "press the Comma key on the bottom letter row, right of M, with your right middle finger"],
+  "?": ["Question mark", "hold Left Shift and press the Slash key at the right end of the bottom letter row, with your right little finger"],
+  "!": ["Exclamation mark", "hold Right Shift and press the 1 key at the left end of the number row, with your left little finger"],
+  ";": ["Semicolon", "press the Semicolon key on the home row, right of L, with your right little finger"],
+  ":": ["Colon", "hold Left Shift and press the Semicolon key on the home row, right of L, with your right little finger"],
+  "'": ["Apostrophe", "press the Apostrophe key on the home row, right of Semicolon, with your right little finger"],
+  "\"": ["Quotation mark", "hold Left Shift and press the Apostrophe key on the home row, right of Semicolon, with your right little finger"],
+  "-": ["Hyphen", "press the Minus key on the number row, right of 0, with your right little finger"],
+  "(": ["Left parenthesis", "hold Left Shift and press the 9 key on the number row, with your right ring finger"],
+  ")": ["Right parenthesis", "hold Left Shift and press the 0 key on the number row, with your right little finger"],
+  "@": ["At sign", "hold Right Shift and press the 2 key on the number row, with your left ring finger"],
+  "#": ["Number sign", "hold Right Shift and press the 3 key on the number row, with your left middle finger"],
+  "$": ["Dollar sign", "hold Right Shift and press the 4 key on the number row, with your left pointer finger"],
+  "%": ["Percent sign", "hold Right Shift and press the 5 key on the number row, with your left pointer finger"],
+  "&": ["Ampersand", "hold Left Shift and press the 7 key on the number row, with your right pointer finger"],
+  "*": ["Asterisk", "hold Left Shift and press the 8 key on the number row, with your right middle finger"],
+  "/": ["Slash", "press the Slash key at the right end of the bottom letter row, with your right little finger"],
+  "_": ["Underscore", "hold Left Shift and press the Minus key on the number row, right of 0, with your right little finger"],
+  "=": ["Equals sign", "press the Equals key on the number row, right of Minus, with your right little finger"],
+  "+": ["Plus sign", "hold Left Shift and press the Equals key on the number row, with your right little finger"],
+  "~": ["Tilde", "hold Right Shift and press the Grave Accent key at the top left, left of 1, with your left little finger"],
+  "|": ["Vertical bar", "hold Left Shift and press the Backslash key above Enter, with your right little finger"]
+};
+
+var SENTENCE_STAGES = [
+  { id: "simple", name: "Stage 1: Simple Sentences", about: "One complete thought, a capital letter at the start, and a period at the end.", lines: [
+    "The cat sleeps on the warm rug.", "Josh plays the drums every night.", "Carol reads a book before bed.", "The computer starts in ten seconds.", "My screen reader speaks very fast.",
+    "We drink hot tea in the morning.", "The dog runs across the green yard.", "Rain falls softly on the roof.", "Sona helps me learn new skills.", "The keyboard has many useful keys."] },
+  { id: "lists", name: "Stage 2: Simple Sentences with Lists", about: "Commas separate three or more things in a list.", lines: [
+    "I bought apples, bread, and milk.", "Red, blue, and yellow are bright colors.", "Press Tab, Enter, or Escape.", "We packed shirts, socks, shoes, and hats.", "The lab has a desk, a chair, and a laptop.",
+    "Cats, dogs, and birds live on our street.", "Copy, cut, and paste are basic commands.", "She likes music, movies, and long walks.", "The menu offers soup, salad, and pie.", "Linux, Windows, and macOS are operating systems."] },
+  { id: "questions", name: "Stage 3: Questions", about: "A question ends with a question mark instead of a period.", lines: [
+    "Where is the Enter key?", "Can you hear the screen reader?", "What time does the class start?", "Is the printer turned on?", "Why did the computer restart?",
+    "Do you know your password?", "How many keys are on the keyboard?", "Which app do you use for email?", "Are you ready for the quiz?", "Who saved the file on the desktop?"] },
+  { id: "exclamations", name: "Stage 4: Exclamations", about: "Strong feelings end with an exclamation mark.", lines: [
+    "What a great job you did!", "The cake smells wonderful!", "Watch out for the step!", "I passed the typing test!", "That was an amazing song!",
+    "Hooray, the update is done!", "You found every key!", "Wow, this game is so much fun!", "Stop, do not unplug the drive!", "Happy birthday, Carol!"] },
+  { id: "compound", name: "Stage 5: Compound Sentences", about: "Two complete thoughts joined by a comma and a joining word: and, but, or, or so.", lines: [
+    "I like coffee, but Josh prefers tea.", "The sun came out, and the snow melted.", "We can walk to the park, or we can drive.", "The battery was low, so I plugged in the charger.", "Carol typed the letter, and Josh mailed it.",
+    "The file was large, but the download was quick.", "You can use the mouse, or you can use the keyboard.", "It started to rain, so we stayed inside.", "The music was loud, but the speech was clear.", "I saved my work, and then I shut down the computer."] },
+  { id: "semicolons", name: "Stage 6: Compound Sentences with Semicolons", about: "A semicolon joins two complete thoughts without a joining word.", lines: [
+    "The store was closed; we went home.", "I studied hard; the test felt easy.", "Josh plays drums; Carol sings.", "The screen went dark; the battery had died.", "Press Tab to move; press Space to choose.",
+    "The wind was cold; we wore warm coats.", "Linux is free; it runs on many computers.", "She checked the log; the error was clear.", "The bread is fresh; the butter is soft.", "Backups matter; they keep your files safe."] },
+  { id: "complex", name: "Stage 7: Complex Sentences", about: "A main thought plus a part that cannot stand alone, starting with words like when, because, if, or although. A comma follows that part when it comes first.", lines: [
+    "When the bell rings, the class begins.", "Because it was late, we went to bed.", "Although the test was hard, I passed it.", "If you press Escape, the menu closes.", "After the update finished, the computer restarted.",
+    "While Josh cooked dinner, Carol set the table.", "Since the Wi-Fi was down, we read books.", "Before you unplug the drive, eject it safely.", "The app that I installed works well.", "I will call you when I get home."] },
+  { id: "compound-complex", name: "Stage 8: Compound-Complex Sentences", about: "Two complete thoughts and at least one part that cannot stand alone, all in one sentence.", lines: [
+    "When the power went out, we lit candles, and Josh told stories.", "Although I was tired, I finished the lesson, but I skipped the quiz.", "Because the file was important, I saved a backup, and I emailed a copy.", "If the speech is too fast, open the settings, and lower the rate.", "After we ate lunch, Carol practiced typing, and Josh fixed the printer.",
+    "The dog barked when the mail came, but the cat kept sleeping.", "Since the store was open late, we bought milk, and we picked up bread.", "When you finish the tour, take the quiz, or try a typing drill.", "I wanted to go outside, but it rained while I was getting ready.", "Before the class began, the teacher checked the sound, and everyone listened."] },
+  { id: "quotes", name: "Stage 9: Apostrophes and Quotations", about: "Apostrophes make short forms and show who owns something; quotation marks show someone's exact words.", lines: [
+    "I can't find my keys.", "Josh's drums are in the garage.", "It's time to start the lesson.", "The students' computers are new.", "We're going to the library today.",
+    "\"Press Enter,\" said the teacher.", "Carol asked, \"Is the file saved?\"", "\"Great work!\" Josh shouted.", "The sign said \"Quiet Please\" in big letters.", "\"Don't forget your password,\" she said."] },
+  { id: "colons", name: "Stage 10: Colons, Hyphens, and Parentheses", about: "A colon introduces a list or an explanation, a hyphen joins words, and parentheses add extra information.", lines: [
+    "Bring three things: a pen, paper, and a laptop.", "The answer is simple: save often.", "This is a well-known shortcut for copying.", "The meeting (on Friday) is in room nine.", "Use the Escape key (top left corner) to cancel.",
+    "Note: the lab closes early today.", "She is a part-time teacher and a full-time mom.", "The tour covers every key (all of them).", "We need two items: milk and eggs.", "The up-to-date guide (version two) is online."] },
+  { id: "symbols", name: "Stage 11: Numbers, Times, Money, and Web Symbols", about: "Numbers, times, prices, percentages, email addresses, web addresses, and file names.", lines: [
+    "The class starts at 10:30 in the morning.", "A new keyboard costs $25.", "The download is 75% done.", "Send the report to help@example.com today.", "Call me at 555-0123 after 6:00.",
+    "Visit https://example.com/help for more tips.", "I typed 42 words per minute!", "The recipe needs 2 cups of flour & 3 eggs.", "Save the file as notes_2026.txt in your home folder.", "Use #1 for the first step and #2 for the next."] }
+];
+
+// Says a line the way you type it: punctuation by name, and capital before capital letters.
+var speakTyping = function (text) {
+  return String(text).split(" ").map(function (token) {
+    var out = [];
+    var word = "";
+    var flush = function () { if (word) { out.push((/^[A-Z]/.test(word) ? "capital " : "") + word); word = ""; } };
+    for (var i = 0; i < token.length; i++) {
+      var c = token[i];
+      if (PUNCT_INFO[c]) {
+        flush();
+        var inside = i > 0 && i < token.length - 1 && /[A-Za-z0-9]/.test(token[i + 1]);
+        out.push(c === "." && inside ? "dot" : PUNCT_INFO[c][0].toLowerCase());
+      } else {
+        word += c;
+      }
+    }
+    flush();
+    return out.join(" ");
+  }).join(" ");
+};
+
+// What each punctuation mark in the line is and where its key is, in the order they appear.
+var punctuationGuide = function (text) {
+  text = String(text);
+  var seen = {};
+  var parts = [];
+  for (var i = 0; i < text.length; i++) {
+    var c = text[i];
+    if (PUNCT_INFO[c] && !seen[c]) {
+      seen[c] = true;
+      parts.push(PUNCT_INFO[c][0] + " (" + c + "): " + PUNCT_INFO[c][1] + ".");
+    }
+  }
+  var extra = [];
+  if (/[A-Z]/.test(text)) extra.push("Capital letters: hold the Shift key on the other hand from the letter, Right Shift for left-hand letters and Left Shift for right-hand letters.");
+  if (/[0-9]/.test(text)) extra.push("Numbers: use the number row above the letters; 1 to 5 with the left hand and 6 to 0 with the right hand.");
+  if (!parts.length) return extra.length ? "This line has no punctuation marks. " + extra.join(" ") : "This line has no punctuation marks.";
+  return "Punctuation in this line: " + parts.join(" ") + (extra.length ? " Also: " + extra.join(" ") : "");
+};
+
+var SENTENCE_LESSONS = [];
+SENTENCE_STAGES.forEach(function (st, si) {
+  st.lines.forEach(function (line, li) {
+    SENTENCE_LESSONS.push({
+      id: "sentence-" + st.id + "-" + (li + 1), stage: st.id, title: st.name.replace(/^Stage \d+: /, "") + " " + (li + 1),
+      level: "Stage " + (si + 1), text: line, spoken: speakTyping(line)
+    });
+  });
+});
+
+// Practice sets for the Typing Practice menus: the warm-up drills, then the 11 sentence stages.
+var PRACTICE_SETS = [{ id: "warmup", name: "Warm-up Drills", about: "Short drills for each row of keys, numbers, and symbols.", items: TYPING_DRILLS }].concat(
+  SENTENCE_STAGES.map(function (st) {
+    return { id: st.id, name: st.name, about: st.about, items: SENTENCE_LESSONS.filter(function (l) { return l.stage === st.id; }) };
+  }));
+TYPING_DRILLS.concat(SENTENCE_LESSONS).forEach(function (d) { d.guide = punctuationGuide(d.text); });
+
+var getPracticeSet = function (id) {
+  for (var i = 0; i < PRACTICE_SETS.length; i++) if (PRACTICE_SETS[i].id === id) return PRACTICE_SETS[i];
+  return null;
+};
+var practiceSetOf = function (drillId) {
+  for (var i = 0; i < PRACTICE_SETS.length; i++) {
+    if (PRACTICE_SETS[i].items.some(function (d) { return d.id === drillId; })) return PRACTICE_SETS[i];
+  }
+  return null;
+};
+// The next lesson after this one, going on to the next set at the end of a set.
+var nextPracticeItem = function (drillId) {
+  var all = [];
+  PRACTICE_SETS.forEach(function (s) { all = all.concat(s.items); });
+  var i = all.map(function (d) { return d.id; }).indexOf(drillId);
+  return all[(i + 1) % all.length];
+};
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     KEY_GROUPS: KEY_GROUPS, KEYS: KEYS, TOUR_ORDER: TOUR_ORDER, TYPING_DRILLS: TYPING_DRILLS,
     findKeyByCode: findKeyByCode, findKeyByHardware: findKeyByHardware, getKey: getKey, getDrill: getDrill,
-    describeKey: describeKey, tourPrompt: tourPrompt, scoreTyping: scoreTyping, typingFeedback: typingFeedback
+    describeKey: describeKey, tourPrompt: tourPrompt, scoreTyping: scoreTyping, typingFeedback: typingFeedback,
+    PUNCT_INFO: PUNCT_INFO, SENTENCE_STAGES: SENTENCE_STAGES, SENTENCE_LESSONS: SENTENCE_LESSONS, PRACTICE_SETS: PRACTICE_SETS,
+    speakTyping: speakTyping, punctuationGuide: punctuationGuide, getPracticeSet: getPracticeSet, practiceSetOf: practiceSetOf, nextPracticeItem: nextPracticeItem
   };
 }

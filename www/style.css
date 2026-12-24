@@ -456,3 +456,9 @@ input[type="file"] {
 .ach-list .ach.earned {
   font-weight: 600;
 }
+
+.kb-guide {
+  line-height: 1.6;
+  border-left: 4px solid currentColor;
+  padding-left: 10px;
+}
