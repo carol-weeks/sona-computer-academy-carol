@@ -1472,6 +1472,91 @@
       ]),
       kb.result ? el("p", { id: "kb-result", class: "banner", text: kb.result }) : null
     ]));
+
+    renderTypingQuiz(main);
+  }
+
+  // ---- Typing Quizzes ----
+  var tq = { quizId: TYPING_QUIZZES[0].id, quiz: null, start: 0, hint: false, result: "" };
+
+  function tqRoundPrompt() {
+    var r = tq.quiz.rounds[tq.quiz.index];
+    return "Round " + (tq.quiz.index + 1) + " of " + tq.quiz.rounds.length + ": " + r.prompt;
+  }
+
+  function tqSubmit(typed) {
+    if (!tq.quiz || tq.quiz.index >= tq.quiz.rounds.length) return;
+    var round = tq.quiz.rounds[tq.quiz.index];
+    if (!String(typed).trim() && round.kind !== "key") { kbSay("Type your answer first. Press Hear Again to hear the round.", "warn", "wrong"); return; }
+    if (!typed) return;
+    var secs = tq.start ? (Date.now() - tq.start) / 1000 : 1;
+    var res = gradeTypingRound(tq.quiz, typed, secs, tq.hint);
+    tq.start = 0; tq.hint = false;
+    var sound = res.correct ? (res.streak === 5 || res.streak === 10 ? "task_complete" : "correct") : "wrong";
+    if (!res.done) {
+      tq.result = res.message;
+      render(); focusId("tq-answer");
+      kbSay(res.message + " " + typingQuizRoundText(tq.quiz), res.correct ? "success" : "warn", sound);
+      return;
+    }
+    var q = tq.quiz;
+    var stars = quizStars(q.correct);
+    state.typingQuizBest = state.typingQuizBest || {};
+    var old = state.typingQuizBest[q.id];
+    state.typingQuizBest[q.id] = betterQuiz(old, { score: q.score, stars: stars });
+    var nb = state.typingQuizBest[q.id];
+    var newBest = !old || nb.score !== old.score || nb.stars !== old.stars;
+    saveState();
+    tq.result = res.message + " " + typingQuizSummary(q) + (newBest ? " That is your best on this quiz." : "");
+    tq.quiz = null;
+    render(); focusId("tq-start");
+    kbSay(tq.result, "success", stars === 3 ? "course_complete" : "module_complete");
+  }
+
+  function renderTypingQuiz(main) {
+    var best = state.typingQuizBest || {};
+    var sel = el("select", { id: "tq-select" }, TYPING_QUIZZES.map(function (q) {
+      var b = best[q.id];
+      return el("option", { value: q.id, text: q.name + (b ? ", best " + b.score + " points, " + b.stars + (b.stars === 1 ? " star" : " stars") : "") });
+    }));
+    sel.value = tq.quizId;
+    sel.disabled = !!tq.quiz;
+    sel.addEventListener("change", function () { tq.quizId = sel.value; tq.result = ""; render(); focusId("tq-select"); });
+    var info = TYPING_QUIZZES.filter(function (q) { return q.id === tq.quizId; })[0];
+    var kids = [
+      el("h3", { text: "Typing Quizzes" }),
+      el("p", { text: "Four quizzes of 10 rounds, from easy to expert. Earn points, speed bonuses, and streak bonuses, and up to three stars. There is no time limit. A hint costs half the points for that round." }),
+      el("div", { class: "field-row" }, [el("label", { for: "tq-select", text: "Quiz:" }), sel]),
+      el("p", { id: "tq-about", text: info.about })
+    ];
+    if (!tq.quiz) {
+      kids.push(el("div", { class: "btn-row" }, [el("button", { type: "button", id: "tq-start", class: "btn-primary", text: "Start Quiz", onClick: function () {
+        tq.quiz = makeTypingQuiz(tq.quizId); tq.start = 0; tq.hint = false; tq.result = "";
+        render(); focusId("tq-answer");
+        kbSay(info.name + ". " + info.about + " " + typingQuizRoundText(tq.quiz), "", "nav");
+      } })]));
+    } else {
+      var input = el("input", { type: "text", id: "tq-answer", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "aria-describedby": "tq-round" });
+      input.addEventListener("input", function () {
+        if (!tq.start && input.value) tq.start = Date.now();
+        var r = tq.quiz && tq.quiz.rounds[tq.quiz.index];
+        if (r && r.kind === "key" && input.value.length >= 1) tqSubmit(input.value);
+      });
+      input.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); tqSubmit(input.value); } });
+      kids.push(
+        el("p", { id: "tq-round", class: "code-box", text: tqRoundPrompt() }),
+        el("p", { id: "tq-score", text: "Score " + tq.quiz.score + ". Right so far: " + tq.quiz.correct + (tq.quiz.streak >= 2 ? ". Streak " + tq.quiz.streak : "") + "." }),
+        el("div", { class: "field-row" }, [el("label", { for: "tq-answer", text: "Your answer:" }), input]),
+        el("div", { class: "btn-row" }, [
+          el("button", { type: "button", class: "btn-primary", text: "Check Answer", onClick: function () { tqSubmit(input.value); } }),
+          el("button", { type: "button", class: "btn-secondary", text: "Hear Again", onClick: function () { kbSay(typingQuizRoundText(tq.quiz), ""); speakText(typingQuizRoundText(tq.quiz)); input.focus(); } }),
+          el("button", { type: "button", class: "btn-secondary", text: "Hint", onClick: function () { tq.hint = true; kbSay("Hint: " + tq.quiz.rounds[tq.quiz.index].hint, "", "nav"); input.focus(); } }),
+          el("button", { type: "button", class: "btn-secondary", text: "Stop Quiz", onClick: function () { tq.quiz = null; tq.result = "Quiz stopped. Press Start Quiz to try again."; render(); focusId("tq-start"); announce(tq.result); } })
+        ])
+      );
+    }
+    if (tq.result) kids.push(el("p", { id: "tq-result", class: "banner", text: tq.result }));
+    main.appendChild(el("section", { class: "card" }, kids));
   }
 
   // ---- Sign In and Save ----

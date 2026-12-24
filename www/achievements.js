@@ -21,10 +21,10 @@ var ACH_MAX_REAL_WPM = 200;
 
 function achData() {
   if (typeof MODULES !== "undefined") {
-    return { MODULES: MODULES, LEVELS: LEVELS, LAB_TASKS: LAB_TASKS, FLASHCARDS: FLASHCARDS, KEYS: KEYS, TYPING_DRILLS: TYPING_DRILLS, SENTENCE_STAGES: SENTENCE_STAGES, SENTENCE_LESSONS: SENTENCE_LESSONS, computeProgress: computeProgress };
+    return { MODULES: MODULES, LEVELS: LEVELS, LAB_TASKS: LAB_TASKS, FLASHCARDS: FLASHCARDS, KEYS: KEYS, TYPING_DRILLS: TYPING_DRILLS, SENTENCE_STAGES: SENTENCE_STAGES, SENTENCE_LESSONS: SENTENCE_LESSONS, TYPING_QUIZZES: TYPING_QUIZZES, computeProgress: computeProgress };
   }
   var c = require("./course_data.js"), k = require("./keyboard.js");
-  return { MODULES: c.MODULES, LEVELS: c.LEVELS, LAB_TASKS: c.LAB_TASKS, FLASHCARDS: c.FLASHCARDS, KEYS: k.KEYS, TYPING_DRILLS: k.TYPING_DRILLS, SENTENCE_STAGES: k.SENTENCE_STAGES, SENTENCE_LESSONS: k.SENTENCE_LESSONS, computeProgress: c.computeProgress };
+  return { MODULES: c.MODULES, LEVELS: c.LEVELS, LAB_TASKS: c.LAB_TASKS, FLASHCARDS: c.FLASHCARDS, KEYS: k.KEYS, TYPING_DRILLS: k.TYPING_DRILLS, SENTENCE_STAGES: k.SENTENCE_STAGES, SENTENCE_LESSONS: k.SENTENCE_LESSONS, TYPING_QUIZZES: k.TYPING_QUIZZES, computeProgress: c.computeProgress };
 }
 
 function achCount(obj) {
@@ -90,6 +90,9 @@ function achievementList() {
     { id: "sentence-1", group: "Sentence Lessons", name: "Sentence Starter", desc: "Finish your first sentence lesson.", check: function (st) { return [goodLessons(st, 0).length ? 1 : 0, 1]; } },
     { id: "sentence-stage", group: "Sentence Lessons", name: "Sentence Builder", desc: "Finish all 10 lessons of any sentence stage with at least 90 percent accuracy.", check: function (st) { var good = goodLessons(st, 90); return [D.SENTENCE_STAGES.reduce(function (b, s) { return Math.max(b, good.filter(function (l) { return l.stage === s.id; }).length); }, 0), 10]; } },
     { id: "sentence-all", group: "Sentence Lessons", name: "Sentence Master", desc: "Finish all 110 sentence lessons with at least 90 percent accuracy.", check: function (st) { return [goodLessons(st, 90).length, D.SENTENCE_LESSONS.length]; } },
+    { id: "tquiz-1", group: "Typing Quizzes", name: "Quiz Typist", desc: "Finish a typing quiz.", check: function (st) { return [Object.keys(st.typingQuizBest || {}).length ? 1 : 0, 1]; } },
+    { id: "tquiz-3stars", group: "Typing Quizzes", name: "Three Stars", desc: "Get three stars, all 10 rounds right, on any typing quiz.", check: function (st) { var q = st.typingQuizBest || {}; return [Object.keys(q).filter(function (id) { return Number(q[id].stars) >= 3; }).length ? 1 : 0, 1]; } },
+    { id: "tquiz-all", group: "Typing Quizzes", name: "Typing Quiz Champion", desc: "Get three stars on all 4 typing quizzes.", check: function (st) { var q = st.typingQuizBest || {}; return [D.TYPING_QUIZZES.filter(function (t) { return q[t.id] && Number(q[t.id].stars) >= 3; }).length, D.TYPING_QUIZZES.length]; } },
     { id: "certificate", group: "Certificate", name: "Graduate", desc: "Unlock the Sona Computer Academy certificate.", check: function (st) { return [D.computeProgress(st).certificateUnlocked ? 1 : 0, 1]; } }
   );
   return list;

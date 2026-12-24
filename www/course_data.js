@@ -1443,7 +1443,7 @@ FLASHCARDS.push(
 
 LEVELS.push(
   { id: "screen-readers", name: "Screen Reader Course: Every Kind of Screen Reader", summary: "How screen readers work, and how to use NVDA, JAWS, Narrator, VoiceOver on the Mac and iPhone, TalkBack, Orca, Linda, ChromeVox, and braille displays." },
-  { id: "typing", name: "Typing and Keyboard Course: Every Key Explained", summary: "Touch typing from the home row out, every key on the keyboard and why it matters, and the shortcuts that save time. Use the Keyboard page to hear any key and to practice with 110 sentence lessons, from simple to compound, complex, and compound-complex sentences, each explaining its punctuation keys." }
+  { id: "typing", name: "Typing and Keyboard Course: Every Key Explained", summary: "Touch typing from the home row out, every key on the keyboard and why it matters, and the shortcuts that save time. Use the Keyboard page to hear any key to practice with 110 sentence lessons, from simple to compound, complex, and compound-complex sentences, each explaining its punctuation keys, and to play four typing quizzes from easy to expert." }
 );
 
 MODULES.push(

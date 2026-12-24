@@ -74,6 +74,50 @@ assert.strictEqual(K.PRACTICE_SETS.length, 12);
 assert.strictEqual(K.nextPracticeItem("drill-sentence").id, "sentence-simple-1", "warm-up leads into Stage 1");
 assert.strictEqual(K.nextPracticeItem("sentence-simple-10").id, "sentence-lists-1", "each stage leads into the next");
 
+// Typing quizzes: 4 quizzes of 10 rounds with points, streaks, stars, and hints.
+let seed = 1;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+assert.strictEqual(K.TYPING_QUIZZES.length, 4);
+assert(K.FIX_POOL.length >= 20, "enough clear sentences for Punctuation Detective");
+for (const tq of K.TYPING_QUIZZES) {
+  const quiz = K.makeTypingQuiz(tq.id, rnd);
+  assert.strictEqual(quiz.rounds.length, 10, tq.id + " has 10 rounds");
+  assert.strictEqual(new Set(quiz.rounds.map(r => r.answer)).size, 10, tq.id + " has no repeated rounds");
+  for (const r of quiz.rounds) assert(r.prompt && r.spoken && r.answer && r.hint, tq.id + " round is complete");
+  // All right: three stars.
+  for (let i = 0; i < 10; i++) assert(K.gradeTypingRound(quiz, quiz.rounds[i].answer, 2, false).correct, tq.id + " accepts the right answer");
+  assert.strictEqual(K.quizStars(quiz.correct), 3);
+  assert.strictEqual(quiz.bestStreak, 10);
+  assert(K.typingQuizSummary(quiz).indexOf("Three stars") !== -1);
+}
+// Points: 10 plus a speed bonus plus a streak bonus; hints halve them; wrong answers reset the streak.
+let qz = K.makeTypingQuiz("tq-keys", rnd);
+let g = K.gradeTypingRound(qz, qz.rounds[0].answer, 0.5, false);
+assert.strictEqual(g.points, 15, "fast first answer: 10 + 5 speed bonus");
+K.gradeTypingRound(qz, qz.rounds[1].answer, 100, false);
+g = K.gradeTypingRound(qz, qz.rounds[2].answer, 100, false);
+assert.strictEqual(g.points, 11, "slow third right answer: 10 + 1 streak bonus");
+assert(g.message.indexOf("Three in a row") !== -1);
+g = K.gradeTypingRound(qz, qz.rounds[3].answer, 100, true);
+assert.strictEqual(g.points, 6, "hint halves 10 + 2 streak bonus");
+g = K.gradeTypingRound(qz, "\u00e9", 1, false);
+assert(!g.correct && qz.streak === 0 && g.message.indexOf("Not quite.") === 0, "wrong answer resets the streak");
+assert(g.message.indexOf("press") !== -1 || g.message.indexOf("row") !== -1, "a wrong key says where the right key is");
+// Sentence Challenge allows small slips; Punctuation Detective needs it exact.
+qz = K.makeTypingQuiz("tq-sentences", rnd);
+const sent = qz.rounds[0].answer;
+assert(K.gradeTypingRound(qz, sent.slice(0, -1), 10, false).correct === (K.scoreTyping(sent, sent.slice(0, -1), 10).accuracy >= 90));
+qz = K.makeTypingQuiz("tq-fix", rnd);
+const fixAns = qz.rounds[0].answer;
+assert(qz.rounds[0].prompt.indexOf(K.stripSentence(fixAns)) !== -1 && !/[A-Z.,?]/.test(K.stripSentence(fixAns)), "the round shows the sentence without capitals or punctuation");
+g = K.gradeTypingRound(qz, fixAns.replace(",", ""), 10, false);
+assert(!g.correct || fixAns.indexOf(",") === -1, "a missing comma is wrong in Punctuation Detective");
+assert.strictEqual(K.quizStars(9), 2); assert.strictEqual(K.quizStars(5), 1); assert.strictEqual(K.quizStars(4), 0);
+assert.deepStrictEqual(A.betterQuiz({ score: 120, stars: 2 }, { score: 90, stars: 3 }), { score: 90, stars: 3 }, "more stars wins");
+assert.deepStrictEqual(A.betterQuiz({ score: 120, stars: 2 }, { score: 150, stars: 2 }), { score: 150, stars: 2 }, "same stars, more points wins");
+const mq = A.mergeProgress({ typingQuizBest: { "tq-keys": { score: 100, stars: 2 } } }, { typingQuizBest: { "tq-keys": { score: 80, stars: 3 }, "tq-fix": { score: 50, stars: 1 } } });
+assert.deepStrictEqual(mq.typingQuizBest, { "tq-keys": { score: 80, stars: 3 }, "tq-fix": { score: 50, stars: 1 } });
+
 // Typing scores and found keys travel with each learner's progress.
 const p = A.newProgress("Carol");
 assert.deepStrictEqual(p.typingScores, {});
@@ -87,4 +131,4 @@ assert(m.keysFound["key-f"] && m.keysFound["key-j"]);
 assert.deepStrictEqual(A.betterTyping({ wpm: 20, accuracy: 95 }, { wpm: 25, accuracy: 95 }), { wpm: 25, accuracy: 95 }, "same accuracy, faster wins");
 assert(A.hasProgress({ keysFound: { "key-f": true } }));
 
-console.log("KEYBOARD TESTS PASSED: " + K.KEYS.length + " keys, " + K.TYPING_DRILLS.length + " drills, " + K.SENTENCE_LESSONS.length + " sentence lessons.");
+console.log("KEYBOARD TESTS PASSED: " + K.KEYS.length + " keys, " + K.TYPING_DRILLS.length + " drills, " + K.SENTENCE_LESSONS.length + " sentence lessons, " + K.TYPING_QUIZZES.length + " typing quizzes.");

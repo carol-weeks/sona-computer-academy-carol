@@ -5,8 +5,9 @@
 // A password keeps other people on the same device out of a learner's progress. It is
 // stored only as a salted SHA-256 fingerprint, never as plain text.
 
-// typingScores: { drillId: { wpm, accuracy } } and keysFound: { keyId: true } were added in 1.2.0.
-var PROGRESS_KEYS = ["learnerName", "completedLectures", "quizScores", "completedLabs", "practicedTranslator", "completedDecks", "itBestScore", "typingScores", "keysFound"];
+// typingScores: { drillId: { wpm, accuracy } }, keysFound: { keyId: true }, and
+// typingQuizBest: { quizId: { score, stars } } were added in 1.2.0.
+var PROGRESS_KEYS = ["learnerName", "completedLectures", "quizScores", "completedLabs", "practicedTranslator", "completedDecks", "itBestScore", "typingScores", "keysFound", "typingQuizBest"];
 var LEARNER_NAME_MAX = 40;
 var BACKUP_KIND = "sona-computer-academy-progress";
 
@@ -59,12 +60,12 @@ function sha256Hex(text) {
 }
 
 function newProgress(name) {
-  return { learnerName: name || "", completedLectures: {}, quizScores: {}, completedLabs: {}, practicedTranslator: {}, completedDecks: {}, itBestScore: 0, typingScores: {}, keysFound: {} };
+  return { learnerName: name || "", completedLectures: {}, quizScores: {}, completedLabs: {}, practicedTranslator: {}, completedDecks: {}, itBestScore: 0, typingScores: {}, keysFound: {}, typingQuizBest: {} };
 }
 
 function hasProgress(obj) {
   if (!obj) return false;
-  return ["completedLectures", "quizScores", "completedLabs", "practicedTranslator", "completedDecks", "typingScores", "keysFound"].some(function (k) {
+  return ["completedLectures", "quizScores", "completedLabs", "practicedTranslator", "completedDecks", "typingScores", "keysFound", "typingQuizBest"].some(function (k) {
     return obj[k] && typeof obj[k] === "object" && Object.keys(obj[k]).length > 0;
   }) || Number(obj.itBestScore) > 0;
 }
@@ -98,6 +99,15 @@ function betterTyping(a, b) {
   return { wpm: Number(a.wpm) || 0, accuracy: aa };
 }
 
+// The better of two typing quiz results: more stars first, then more points.
+function betterQuiz(a, b) {
+  var fix = function (r) { return { score: Math.max(0, Number(r.score) || 0), stars: Math.max(0, Math.min(3, Number(r.stars) || 0)) }; };
+  if (!a || typeof a !== "object") return b && typeof b === "object" ? fix(b) : a;
+  if (!b || typeof b !== "object") return fix(a);
+  a = fix(a); b = fix(b);
+  return (b.stars > a.stars || (b.stars === a.stars && b.score > a.score)) ? b : a;
+}
+
 // Keep everything from both: finished stays finished, the best score wins.
 function mergeProgress(a, b) {
   var out = pickProgress(a);
@@ -111,6 +121,9 @@ function mergeProgress(a, b) {
   out.itBestScore = Math.max(out.itBestScore, other.itBestScore);
   Object.keys(other.typingScores).forEach(function (id) {
     out.typingScores[id] = betterTyping(out.typingScores[id], other.typingScores[id]);
+  });
+  Object.keys(other.typingQuizBest).forEach(function (id) {
+    out.typingQuizBest[id] = betterQuiz(out.typingQuizBest[id], other.typingQuizBest[id]);
   });
   if (!out.learnerName) out.learnerName = other.learnerName;
   return out;
@@ -287,6 +300,7 @@ if (typeof module !== "undefined" && module.exports) {
     SIGN_IN_DEFAULTS: SIGN_IN_DEFAULTS,
     progressKey: progressKey,
     betterTyping: betterTyping,
+    betterQuiz: betterQuiz,
     saveNotice: saveNotice
   };
 }

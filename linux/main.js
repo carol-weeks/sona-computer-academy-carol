@@ -33,7 +33,7 @@ const NS = (0, eval)(
   ["course_data.js", "sounds.js", "accounts.js", "keyboard.js", "achievements.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
   "\n;({ LEVELS, MODULES, IT_QUESTIONS, TRANSLATOR_ITEMS, LAB_TASKS, FLASHCARDS, getModule, checkLabCommand, computeProgress, SOUND_NAMES, makeSound, wavBytes, " +
   "newProgress, hasProgress, pickProgress, applyProgress, mergeProgress, fixAccounts, learnerNames, findLearner, needsPassword, checkPassword, createLearner, changePassword, makeBackup, readBackup, backupFileName, spokenTime, SIGN_IN_DEFAULTS, progressKey, saveNotice, betterTyping, " +
-  "KEY_GROUPS, KEYS, TOUR_ORDER, TYPING_DRILLS, findKeyByHardware, getKey, getDrill, describeKey, tourPrompt, scoreTyping, typingFeedback, SENTENCE_LESSONS, PRACTICE_SETS, getPracticeSet, practiceSetOf, nextPracticeItem, " +
+  "KEY_GROUPS, KEYS, TOUR_ORDER, TYPING_DRILLS, findKeyByHardware, getKey, getDrill, describeKey, tourPrompt, scoreTyping, typingFeedback, TYPING_QUIZZES, makeTypingQuiz, gradeTypingRound, quizStars, typingQuizSummary, typingQuizRoundText, betterQuiz, SENTENCE_LESSONS, PRACTICE_SETS, getPracticeSet, practiceSetOf, nextPracticeItem, " +
   "computeAchievements, earnedAchievementIds, newAchievements, achievementMessage, achievementSummary, achievementLine })"
 );
 
@@ -364,6 +364,23 @@ class AcademyWin {
     this.drillCombo.set_active_id("sentence-questions-10");
     this.nextDrill();
     check(this.drill.id === "sentence-exclamations-1" && this.setCombo.get_active_id() === "exclamations", "Next Lesson goes on to the next stage");
+    // Typing quizzes
+    this.tquizCombo.set_active_id("tq-keys");
+    this.startTypingQuiz();
+    check(this.tquiz && this.tquiz.rounds.length === 10 && this.tquizPromptLbl.get_text().indexOf("Round 1 of 10") === 0, "typing quiz starts at round 1 of 10");
+    for (let i = 0; i < 10; i++) this.submitTypingQuiz(this.tquiz.rounds[this.tquiz.index].answer);
+    check(this.data.typingQuizBest["tq-keys"].stars === 3 && this.tquizResultLbl.get_text().indexOf("Three stars") !== -1, "all 10 right gives three stars and saves the best");
+    check(this.lastAchievement.indexOf("Three Stars") !== -1 && this.lastAchievement.indexOf("Quiz Typist") !== -1, "typing quiz achievements unlock: " + this.lastAchievement);
+    this.tquizCombo.set_active_id("tq-fix");
+    this.startTypingQuiz();
+    const ans = this.tquiz.rounds[0].answer;
+    this.typingQuizHint();
+    this.submitTypingQuiz(ans.toLowerCase().replace(/[.,?]/g, ""));
+    check(this.tquiz.index === 1 && this.tquiz.score === 0 && this.tquizResultLbl.get_text().indexOf("The answer is: " + ans) !== -1, "a wrong Punctuation Detective answer shows the right one");
+    this.submitTypingQuiz(this.tquiz.rounds[1].answer);
+    check(this.tquiz.score > 0 && this.tquiz.score <= 18, "a right answer earns points");
+    this.stopTypingQuiz();
+    check(this.tquiz === null && this.btnTquizStart.get_sensitive(), "Stop Quiz ends the quiz");
     this.notebook.set_current_page(0);
     print("SELFTEST " + (out.some(l => l.startsWith("FAIL")) ? "FAILED" : "PASSED") + "\n" + out.join("\n"));
     this.quit();
@@ -1404,10 +1421,149 @@ class AcademyWin {
     this.drillResultLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true, selectable: true });
     tp.pack_start(this.drillResultLbl, false, false, 0);
 
+    // Typing Quizzes
+    const tq = this.mkSection(box, "Typing Quizzes");
+    tq.pack_start(new Gtk.Label({ xalign: 0, wrap: true, label: "Four quizzes of 10 rounds, from easy to expert. Earn points, speed bonuses, and streak bonuses, and up to three stars. There is no time limit. A hint costs half the points for that round." }), false, false, 0);
+    const qRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    const qLbl = new Gtk.Label({ label: "_Quiz:", use_underline: true, xalign: 0 });
+    this.tquizCombo = new Gtk.ComboBoxText({ hexpand: true });
+    qLbl.set_mnemonic_widget(this.tquizCombo);
+    accName(this.tquizCombo, "Typing quiz", "Choose a quiz, then press Start Quiz");
+    this.tquizCombo.connect("changed", () => {
+      const q = NS.TYPING_QUIZZES.find(x => x.id === this.tquizCombo.get_active_id());
+      if (q) this.tquizAboutLbl.set_text(q.about);
+    });
+    qRow.pack_start(qLbl, false, false, 0);
+    qRow.pack_start(this.tquizCombo, true, true, 0);
+    tq.pack_start(qRow, false, false, 0);
+    this.tquizAboutLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    tq.pack_start(this.tquizAboutLbl, false, false, 0);
+    this.btnTquizStart = this.mkBtn("Start Quiz", () => this.startTypingQuiz(), "Start the chosen typing quiz");
+    tq.pack_start(this.btnTquizStart, false, false, 0);
+    this.tquizPromptLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true, selectable: true });
+    accName(this.tquizPromptLbl, "Quiz round", null);
+    tq.pack_start(this.tquizPromptLbl, false, false, 0);
+    this.tquizEntry = this.mkEntry(tq, "Your _answer:", false, "Type your answer and press Enter. In Quiz 1, one key is enough.");
+    this.tquizEntry.connect("changed", () => {
+      const r = this.tquiz && this.tquiz.rounds[this.tquiz.index];
+      if (!this.tquizStart && this.tquizEntry.get_text()) this.tquizStart = GLib.get_monotonic_time();
+      if (r && r.kind === "key" && this.tquizEntry.get_text().length >= 1 && !this.tquizPending) {
+        this.tquizPending = true;
+        GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => { this.tquizPending = false; this.submitTypingQuiz(this.tquizEntry.get_text()); return GLib.SOURCE_REMOVE; });
+      }
+    });
+    this.tquizEntry.connect("activate", () => this.submitTypingQuiz(this.tquizEntry.get_text()));
+    const qbRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    this.tquizBtns = [
+      this.mkBtn("Check Answer", () => this.submitTypingQuiz(this.tquizEntry.get_text()), "Same as pressing Enter"),
+      this.mkBtn("Hear Again", () => this.hearTypingQuiz(), "Hear this round again"),
+      this.mkBtn("Hint", () => this.typingQuizHint(), "Get a hint. This round is then worth half the points."),
+      this.mkBtn("Stop Quiz", () => this.stopTypingQuiz(), null)
+    ];
+    for (const b of this.tquizBtns) qbRow.pack_start(b, false, false, 0);
+    tq.pack_start(qbRow, false, false, 0);
+    this.tquizResultLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true, selectable: true });
+    tq.pack_start(this.tquizResultLbl, false, false, 0);
+    this.fillTypingQuizCombo();
+    this.setTypingQuizActive(false);
+
     this.fillDrillCombo();
     const scroll = new Gtk.ScrolledWindow({ hscrollbar_policy: Gtk.PolicyType.NEVER });
     scroll.add(box);
     return scroll;
+  }
+
+  fillTypingQuizCombo() {
+    const keep = this.tquizCombo.get_active_id() || NS.TYPING_QUIZZES[0].id;
+    const best = this.data.typingQuizBest || {};
+    this.tquizCombo.remove_all();
+    for (const q of NS.TYPING_QUIZZES) {
+      const b = best[q.id];
+      this.tquizCombo.append(q.id, q.name + (b ? ` — best ${b.score} points, ${b.stars} ${b.stars === 1 ? "star" : "stars"}` : ""));
+    }
+    this.tquizCombo.set_active_id(keep);
+  }
+
+  setTypingQuizActive(on) {
+    this.tquizEntry.set_sensitive(on);
+    for (const b of this.tquizBtns) b.set_sensitive(on);
+    this.tquizCombo.set_sensitive(!on);
+    this.btnTquizStart.set_sensitive(!on);
+  }
+
+  startTypingQuiz(rnd) {
+    const id = this.tquizCombo.get_active_id() || NS.TYPING_QUIZZES[0].id;
+    this.tquiz = NS.makeTypingQuiz(id, rnd);
+    this.tquizStart = 0;
+    this.tquizHint = false;
+    this.tquizResultLbl.set_text("");
+    this.setTypingQuizActive(true);
+    const q = NS.TYPING_QUIZZES.find(x => x.id === id);
+    this.showTypingQuizRound(q.name + ". " + q.about + " ");
+    this.tquizEntry.grab_focus();
+  }
+
+  showTypingQuizRound(before) {
+    const r = this.tquiz.rounds[this.tquiz.index];
+    this.tquizPromptLbl.set_text(`Round ${this.tquiz.index + 1} of ${this.tquiz.rounds.length}: ${r.prompt}`);
+    this.kbSay((before || "") + NS.typingQuizRoundText(this.tquiz), null);
+  }
+
+  hearTypingQuiz() {
+    if (this.tquiz) this.kbSay(NS.typingQuizRoundText(this.tquiz), null);
+    this.tquizEntry.grab_focus();
+  }
+
+  typingQuizHint() {
+    if (!this.tquiz) return;
+    this.tquizHint = true;
+    this.kbSay("Hint: " + this.tquiz.rounds[this.tquiz.index].hint, "nav");
+    this.tquizEntry.grab_focus();
+  }
+
+  submitTypingQuiz(typed) {
+    if (!this.tquiz || this.tquiz.index >= this.tquiz.rounds.length) return;
+    if (!String(typed).trim() && this.tquiz.rounds[this.tquiz.index].kind !== "key") {
+      this.kbSay("Type your answer first. Press Hear Again to hear the round.", "wrong");
+      return;
+    }
+    if (!typed) return;
+    const secs = this.tquizStart ? (GLib.get_monotonic_time() - this.tquizStart) / 1000000 : 1;
+    const res = NS.gradeTypingRound(this.tquiz, typed, secs, this.tquizHint);
+    this.tquizEntry.set_text("");
+    this.tquizStart = 0;
+    this.tquizHint = false;
+    this.tquizResultLbl.set_text(res.message);
+    const sound = res.correct ? (res.streak === 5 || res.streak === 10 ? "task_complete" : "correct") : "wrong";
+    if (!res.done) {
+      this.audio.play(sound);
+      this.showTypingQuizRound(res.message + " ");
+      this.tquizEntry.grab_focus();
+      return;
+    }
+    const q = this.tquiz;
+    const stars = NS.quizStars(q.correct);
+    const best = this.data.typingQuizBest || (this.data.typingQuizBest = {});
+    const old = best[q.id];
+    best[q.id] = NS.betterQuiz(old, { score: q.score, stars });
+    const newBest = !old || best[q.id].score !== old.score || best[q.id].stars !== old.stars;
+    this.save();
+    const summary = NS.typingQuizSummary(q) + (newBest ? " That is your best on this quiz." : "");
+    this.tquizResultLbl.set_text(res.message + " " + summary);
+    this.tquizPromptLbl.set_text(summary);
+    this.setTypingQuizActive(false);
+    this.fillTypingQuizCombo();
+    this.kbSay(res.message + " " + summary, stars === 3 ? "course_complete" : "module_complete");
+    this.btnTquizStart.grab_focus();
+  }
+
+  stopTypingQuiz() {
+    if (!this.tquiz) return;
+    this.tquiz = null;
+    this.setTypingQuizActive(false);
+    this.tquizPromptLbl.set_text("");
+    this.kbSay("Quiz stopped. Press Start Quiz to try again.", "nav");
+    this.btnTquizStart.grab_focus();
   }
 
   // Fills both menus. selectId picks a lesson (and its set); otherwise the current lesson stays.
@@ -1437,7 +1593,7 @@ class AcademyWin {
     const next = NS.TOUR_ORDER.findIndex(id => !(this.data.keysFound || {})[id]);
     this.tourLbl.set_text(`You have found ${found} of ${NS.KEYS.length} keys. ` +
       (next === -1 ? "You found every key. Start the tour over to practice again." : `The tour continues with ${NS.getKey(NS.TOUR_ORDER[next]).name}.`));
-    if (withDrills) this.fillDrillCombo();
+    if (withDrills) { this.fillDrillCombo(); this.fillTypingQuizCombo(); }
     if (!this.kbMode && !this.kbInfoLbl.get_text()) this.kbInfoLbl.set_text("Start the Key Explorer or the Guided Tour, or pick a typing drill below.");
   }
 

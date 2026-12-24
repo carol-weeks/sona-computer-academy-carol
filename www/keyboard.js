@@ -523,12 +523,155 @@ var nextPracticeItem = function (drillId) {
   return all[(i + 1) % all.length];
 };
 
+// ---- Typing Quizzes (added in 1.2.0) ----
+// Four quizzes of 10 rounds: simple and fun, with points, streaks, stars, and hints.
+// There is no time limit; typing quickly only adds bonus points.
+
+var QUIZ_ROUNDS = 10;
+var TYPING_QUIZZES = [
+  { id: "tq-keys", name: "Quiz 1: Find the Key (Easy)", about: "I name a punctuation mark, a number, or a capital letter. Press it. Each answer is one key, so it checks itself as soon as you type." },
+  { id: "tq-words", name: "Quiz 2: Word Sprint (Medium)", about: "Type each computer word exactly, then press Enter." },
+  { id: "tq-sentences", name: "Quiz 3: Sentence Challenge (Hard)", about: "Type each sentence with at least 90 percent accuracy, then press Enter." },
+  { id: "tq-fix", name: "Quiz 4: Punctuation Detective (Expert)", about: "I say a sentence with no capital letters and no punctuation. Type it with the right capitals and punctuation, then press Enter. Names and the word I start with a capital. In lists, and when joining two sentences, put a comma before and, but, or, or so." }
+];
+
+var QUIZ_WORDS = ["keyboard", "screen", "mouse", "password", "folder", "laptop", "printer", "update", "backup", "browser",
+  "email", "desktop", "terminal", "speech", "braille", "headphones", "network", "battery", "monitor", "download",
+  "shortcut", "cursor", "settings", "program", "website", "Linux", "Sona", "Windows", "Wi-Fi", "don't",
+  "it's", "copy", "paste", "undo", "escape", "volume", "bluetooth", "microphone", "keyboarding", "accessible"];
+
+var QUIZ_CHEERS = ["Correct!", "Nice!", "Great job!", "You got it!", "Well done!", "Super!"];
+
+function quizShuffle(list, rnd) {
+  var a = list.slice();
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(rnd() * (i + 1));
+    var t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+function spellOut(word) {
+  return word.split("").map(function (c) { return PUNCT_INFO[c] ? PUNCT_INFO[c][0].toLowerCase() : (/[A-Z]/.test(c) ? "capital " + c : c); }).join(" ");
+}
+
+// Sentences that have one clear right answer once capitals and punctuation are taken away.
+var FIX_NAMES = ["I", "Josh", "Carol", "Sona", "Linux", "Windows"];
+var FIX_POOL = SENTENCE_LESSONS.filter(function (l) {
+  if (["simple", "lists", "questions", "compound", "complex"].indexOf(l.stage) === -1) return false;
+  var words = l.text.replace(/[^A-Za-z' ]/g, "").split(" ");
+  return words.every(function (w, i) { return i === 0 || !/[A-Z]/.test(w) || FIX_NAMES.indexOf(w) !== -1; }) && !/[A-Z]/.test(words.join("").replace(/\b[A-Z]/g, ""));
+});
+
+function stripSentence(text) {
+  return text.toLowerCase().replace(/[.,?!;:"()]/g, "").replace(/\s+/g, " ").trim();
+}
+
+// Makes a new quiz. rnd is a random number function (Math.random unless a test passes its own).
+var makeTypingQuiz = function (quizId, rnd) {
+  rnd = rnd || Math.random;
+  var rounds = [];
+  if (quizId === "tq-keys") {
+    var marks = quizShuffle(Object.keys(PUNCT_INFO), rnd).slice(0, 6).map(function (c) {
+      return { kind: "key", prompt: "Type the " + PUNCT_INFO[c][0].toLowerCase(), spoken: "Type the " + PUNCT_INFO[c][0].toLowerCase() + ".", answer: c,
+        hint: PUNCT_INFO[c][0] + ": " + PUNCT_INFO[c][1] + "." };
+    });
+    var digits = quizShuffle("0123456789".split(""), rnd).slice(0, 2).map(function (d) {
+      return { kind: "key", prompt: "Type the number " + d, spoken: "Type the number " + d + ".", answer: d, hint: "Numbers are on the number row above the letters; 1 to 5 with the left hand and 6 to 0 with the right." };
+    });
+    var caps = quizShuffle("ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""), rnd).slice(0, 2).map(function (L) {
+      var k = typeof KEY_BY_CODE !== "undefined" ? KEY_BY_CODE["Key" + L] : null;
+      return { kind: "key", prompt: "Type a capital " + L, spoken: "Type a capital " + L + ".", answer: L,
+        hint: "Hold Shift and press " + L + ". " + (k ? "The " + L + " key is " + k.where : "") };
+    });
+    rounds = quizShuffle(marks.concat(digits, caps), rnd);
+  } else if (quizId === "tq-words") {
+    rounds = quizShuffle(QUIZ_WORDS, rnd).slice(0, QUIZ_ROUNDS).map(function (w) {
+      return { kind: "word", prompt: "Type the word: " + w, spoken: "Type the word " + w + ".", answer: w, hint: "It is spelled: " + spellOut(w) + "." };
+    });
+  } else if (quizId === "tq-sentences") {
+    rounds = quizShuffle(SENTENCE_LESSONS, rnd).slice(0, QUIZ_ROUNDS).map(function (l) {
+      return { kind: "sentence", prompt: "Type: " + l.text, spoken: "Type: " + l.spoken + ".", answer: l.text, hint: l.guide };
+    });
+  } else if (quizId === "tq-fix") {
+    rounds = quizShuffle(FIX_POOL, rnd).slice(0, QUIZ_ROUNDS).map(function (l) {
+      var plain = stripSentence(l.text);
+      return { kind: "fix", prompt: "Fix it: " + plain, spoken: "Add the capitals and punctuation: " + plain + ".", answer: l.text,
+        hint: "This sentence needs: " + l.guide.replace(/^Punctuation in this line: /, "") };
+    });
+  }
+  return { id: quizId, rounds: rounds, index: 0, score: 0, streak: 0, bestStreak: 0, correct: 0 };
+};
+
+// Grades one round and updates the quiz. seconds is how long the round took.
+var gradeTypingRound = function (quiz, typed, seconds, usedHint) {
+  var round = quiz.rounds[quiz.index];
+  typed = String(typed || "");
+  var clean = typed.replace(/\s+/g, " ").trim();
+  var correct = false, accuracy = 0, why = "";
+  if (round.kind === "key") {
+    correct = typed === round.answer || clean === round.answer;
+    accuracy = correct ? 100 : 0;
+    if (!correct) {
+      var got = typed ? typed[0] : "";
+      why = "You typed " + (got ? spellOut(got) : "nothing") + ". " + round.hint;
+    }
+  } else if (round.kind === "word") {
+    correct = clean === round.answer;
+    accuracy = scoreTyping(round.answer, clean, seconds).accuracy;
+    if (!correct) why = "The word " + round.answer + " is spelled: " + spellOut(round.answer) + ".";
+  } else {
+    var r = scoreTyping(round.answer, clean, seconds);
+    accuracy = r.accuracy;
+    correct = round.kind === "sentence" ? r.accuracy >= 90 : r.perfect;
+    if (!correct) why = (round.kind === "fix" ? "The answer is: " + round.answer + " " : "") + typingFeedback(round.answer, clean, r);
+  }
+  var points = 0, bonus = 0;
+  if (correct) {
+    quiz.streak++;
+    quiz.correct++;
+    quiz.bestStreak = Math.max(quiz.bestStreak, quiz.streak);
+    var expected = 2 + round.answer.length * 0.6;
+    bonus = seconds <= expected * 0.5 ? 5 : (seconds <= expected ? 3 : (seconds <= expected * 2 ? 1 : 0));
+    var streakBonus = quiz.streak >= 3 ? Math.min(quiz.streak - 2, 5) : 0;
+    points = 10 + bonus + streakBonus;
+    if (usedHint) points = Math.floor(points / 2);
+    quiz.score += points;
+  } else {
+    quiz.streak = 0;
+  }
+  quiz.index++;
+  var cheer = QUIZ_CHEERS[(quiz.correct + quiz.index) % QUIZ_CHEERS.length];
+  var message = correct
+    ? cheer + " Plus " + points + " points" + (bonus ? ", with a speed bonus" : "") + (usedHint ? ", half for the hint" : "") + "." +
+      (quiz.streak === 3 ? " Three in a row, streak bonus!" : quiz.streak === 5 ? " Five in a row, you are on fire!" : quiz.streak === 10 ? " Ten in a row, perfect!" : "")
+    : "Not quite. " + why;
+  return { correct: correct, points: points, accuracy: accuracy, streak: quiz.streak, message: message, done: quiz.index >= quiz.rounds.length };
+};
+
+var quizStars = function (correct) { return correct >= QUIZ_ROUNDS ? 3 : (correct >= 8 ? 2 : (correct >= 5 ? 1 : 0)); };
+
+var typingQuizSummary = function (quiz) {
+  var stars = quizStars(quiz.correct);
+  return "Quiz finished! You got " + quiz.correct + " of " + quiz.rounds.length + " right and scored " + quiz.score + " points. " +
+    "Your best streak was " + quiz.bestStreak + ". " +
+    (stars === 3 ? "Three stars, a perfect quiz!" : stars === 2 ? "Two stars! Get all 10 right for three stars." : stars === 1 ? "One star! Get 8 right for two stars." : "No stars yet. Get 5 right for your first star. Try again!");
+};
+
+var typingQuizRoundText = function (quiz) {
+  var round = quiz.rounds[quiz.index];
+  if (!round) return "";
+  return "Round " + (quiz.index + 1) + " of " + quiz.rounds.length + ". Score " + quiz.score + (quiz.streak >= 2 ? ", streak " + quiz.streak : "") + ". " + round.spoken;
+};
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     KEY_GROUPS: KEY_GROUPS, KEYS: KEYS, TOUR_ORDER: TOUR_ORDER, TYPING_DRILLS: TYPING_DRILLS,
     findKeyByCode: findKeyByCode, findKeyByHardware: findKeyByHardware, getKey: getKey, getDrill: getDrill,
     describeKey: describeKey, tourPrompt: tourPrompt, scoreTyping: scoreTyping, typingFeedback: typingFeedback,
     PUNCT_INFO: PUNCT_INFO, SENTENCE_STAGES: SENTENCE_STAGES, SENTENCE_LESSONS: SENTENCE_LESSONS, PRACTICE_SETS: PRACTICE_SETS,
-    speakTyping: speakTyping, punctuationGuide: punctuationGuide, getPracticeSet: getPracticeSet, practiceSetOf: practiceSetOf, nextPracticeItem: nextPracticeItem
+    speakTyping: speakTyping, punctuationGuide: punctuationGuide, getPracticeSet: getPracticeSet, practiceSetOf: practiceSetOf, nextPracticeItem: nextPracticeItem,
+    TYPING_QUIZZES: TYPING_QUIZZES, QUIZ_ROUNDS: QUIZ_ROUNDS, FIX_POOL: FIX_POOL, makeTypingQuiz: makeTypingQuiz, gradeTypingRound: gradeTypingRound,
+    quizStars: quizStars, typingQuizSummary: typingQuizSummary, typingQuizRoundText: typingQuizRoundText, stripSentence: stripSentence
   };
 }
