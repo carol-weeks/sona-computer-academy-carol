@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Full curriculum for Sona Computer Academy:
-// 28 modules (including the Linux, Mac, Screen Reader, and Typing courses), 84 lectures,
-// 168 module quiz questions, 36 IT exam questions, 32 translator items,
-// 16 Command Lab tasks, and 52 flashcards. The keyboard guide is in keyboard.js.
+// 32 modules (including the Linux, Mac, Screen Reader, Typing, and History courses), 96 lectures,
+// 192 module quiz questions, 36 IT exam questions, 32 translator items,
+// 16 Command Lab tasks, and 56 flashcards. The keyboard guide is in keyboard.js.
 
 var LEVELS = [
   { id: "basic", name: "Level 1: Basic Foundations", summary: "Hardware, running Windows, and running Linux & Sona OS from scratch." },
@@ -1962,6 +1962,266 @@ FLASHCARDS.push(
   { id: "fc-50", deck: "Typing Course", front: "Shift Symbols on the Number Row", back: "Shift+1 !, Shift+2 @, Shift+3 #, Shift+4 $, Shift+5 %, Shift+6 ^, Shift+7 &, Shift+8 *, Shift+9 (, Shift+0 )." },
   { id: "fc-51", deck: "Typing Course", front: "First Shortcuts", back: "With Control (Command on a Mac): Z undo, Y redo, C copy, X cut, V paste, A select all, S save, F find, P print, W close." },
   { id: "fc-52", deck: "Typing Course", front: "Words Per Minute", back: "Every five characters, including spaces, count as one word. Aim for 95 percent accuracy first, then speed." }
+);
+
+// ---- History of Computers Course (added in 1.2.0) ----
+// 4 modules, 12 lectures, 24 quiz questions, and 4 flashcards.
+
+LEVELS.push(
+  { id: "history", name: "History of Computers Course: From the Abacus to AI", summary: "How computers came to be: counting machines, Babbage and Ada Lovelace, the first electronic computers, personal computers, Linux and the internet, smartphones, accessible technology, and AI." }
+);
+
+MODULES.push(
+  {
+    id: "history-early",
+    number: 29,
+    level: "history",
+    platform: "Cross-Platform",
+    title: "History 1: Before Electronic Computers",
+    summary: "Counting tools, the first mechanical calculators, Charles Babbage and Ada Lovelace, and punched cards from looms to the census.",
+    lectures: [
+      {
+        id: "history-early-1",
+        title: "Counting Tools and the First Calculating Machines",
+        duration: "6 min",
+        body: "People have always needed help with numbers. Thousands of years ago, traders counted with pebbles and tally marks, and the abacus, a frame of beads on rods, let skilled users add and subtract very quickly. It is still used and taught today, and a special abacus is used by many blind students to do math by touch.\n\nIn 1642, a 19-year-old French mathematician named Blaise Pascal built a machine with gears and dials to help his father, a tax official, add up columns of numbers. It became known as the Pascaline. In the 1670s, the German thinker Gottfried Wilhelm Leibniz designed the stepped reckoner, which could also multiply and divide. Leibniz also wrote about binary numbers, counting with only 0 and 1, which is exactly how every modern computer stores information. These machines could only do arithmetic, and a person had to turn the handles for every step, but they proved that machines could do mental work.",
+        takeaways: [
+          "The abacus is one of the oldest calculating tools and is still used, including by blind students.",
+          "Pascal built the Pascaline in 1642; Leibniz designed the stepped reckoner in the 1670s.",
+          "Leibniz wrote about binary (0 and 1), the number system all modern computers use."
+        ],
+        commands: [
+          { label: "Try it: do arithmetic like a calculating machine", windows: "PowerShell: 1642 + 382", linux: "echo $((1642 + 382))", sona: "echo $((1642 + 382))", mac: "echo $((1642 + 382))" },
+          { label: "Try it: see a number in binary", windows: "PowerShell: [Convert]::ToString(42, 2)", linux: "echo 'obase=2; 42' | bc", sona: "echo 'obase=2; 42' | bc", mac: "echo 'obase=2; 42' | bc" }
+        ]
+      },
+      {
+        id: "history-early-2",
+        title: "Charles Babbage and Ada Lovelace",
+        duration: "7 min",
+        body: "In the 1800s, the tables of numbers used by sailors, engineers, and bankers were worked out by hand and were full of mistakes. The English mathematician Charles Babbage began designing a Difference Engine in the 1820s to calculate and print these tables automatically. Then, in 1837, he described something far bigger: the Analytical Engine. It had a mill to do the math, a store to hold numbers, and it would read its instructions from punched cards. Those are the same ideas as a modern processor, memory, and program. It was never finished in his lifetime, but in 1991 the Science Museum in London built his Difference Engine No. 2 from his plans, and it worked.\n\nAda Lovelace, a mathematician and the daughter of the poet Lord Byron, studied the Analytical Engine. In her notes of 1843 she wrote a step-by-step method for the engine to calculate Bernoulli numbers, often called the first published computer program. She also saw that such a machine could work with music and symbols, not only numbers. The programming language Ada is named after her.",
+        takeaways: [
+          "Babbage designed the Difference Engine in the 1820s and described the Analytical Engine in 1837.",
+          "The Analytical Engine had the ideas of a processor, memory, and programs on punched cards.",
+          "Ada Lovelace's 1843 notes include what is often called the first published computer program."
+        ],
+        commands: [
+          { label: "Try it: hear the computer read a calculation aloud", windows: "PowerShell: Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('Two plus two is four')", linux: "spd-say \"Two plus two is four\"", sona: "spd-say \"Two plus two is four\"", mac: "say \"Two plus two is four\"" }
+        ]
+      },
+      {
+        id: "history-early-3",
+        title: "Punched Cards: From Looms to the Census",
+        duration: "6 min",
+        body: "In 1804, Joseph Marie Jacquard in France built a weaving loom controlled by a chain of punched cards. Each card's pattern of holes decided which threads were lifted, so the loom could weave detailed pictures again and again. Changing the cards changed the pattern, which is the idea of a program that can be swapped. Babbage planned to use the same kind of cards for his Analytical Engine.\n\nIn the United States, counting the 1880 census by hand took years. For the 1890 census, Herman Hollerith built an electric tabulating machine. Each person's answers were punched as holes in a card, and when metal pins passed through a hole they completed an electric circuit and moved a counter. The count was done much faster. Hollerith's company later became part of a company renamed International Business Machines, or IBM, in 1924. Punched cards stayed in use for programs and data well into the 1970s, and the idea of storing information as holes or no holes, on or off, lives on in the 1s and 0s of every computer.",
+        takeaways: [
+          "Jacquard's 1804 loom used punched cards to control patterns, an early swappable program.",
+          "Hollerith's electric tabulating machine counted the 1890 US census much faster.",
+          "Hollerith's company became part of IBM, named in 1924; punched cards were used into the 1970s."
+        ],
+        commands: [
+          { label: "Try it: show today's date, as a census record would", windows: "Get-Date", linux: "date", sona: "date", mac: "date" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "hie-q1", q: "Who built the Pascaline calculating machine in 1642?", choices: ["Blaise Pascal", "Charles Babbage", "Alan Turing", "Bill Gates"], answer: 0, explain: "Blaise Pascal built it at 19 to help his father add up taxes." },
+      { id: "hie-q2", q: "Which number system did Leibniz write about that all modern computers use?", choices: ["Roman numerals", "Binary, with only 0 and 1", "Base 60", "Tally marks"], answer: 1, explain: "Computers store everything as binary 0s and 1s." },
+      { id: "hie-q3", q: "Which machine did Charles Babbage describe in 1837 with a mill, a store, and punched cards?", choices: ["The Pascaline", "The Analytical Engine", "ENIAC", "The Altair"], answer: 1, explain: "The Analytical Engine had the ideas of a processor, memory, and programs." },
+      { id: "hie-q4", q: "Why is Ada Lovelace famous in computing?", choices: ["She invented the mouse", "Her 1843 notes include what is often called the first published computer program", "She built the first smartphone", "She founded IBM"], answer: 1, explain: "Her method for calculating Bernoulli numbers is often called the first program." },
+      { id: "hie-q5", q: "What did Jacquard's 1804 loom use to control its patterns?", choices: ["Vacuum tubes", "Punched cards", "Transistors", "Magnetic tape"], answer: 1, explain: "Chains of punched cards chose which threads were lifted." },
+      { id: "hie-q6", q: "What did Herman Hollerith's machine help count in 1890?", choices: ["Votes in Europe", "The United States census", "Stars in the sky", "Money in banks"], answer: 1, explain: "His electric tabulating machine counted the 1890 US census." }
+    ]
+  },
+  {
+    id: "history-electronic",
+    number: 30,
+    level: "history",
+    platform: "Cross-Platform",
+    title: "History 2: The First Electronic Computers",
+    summary: "Alan Turing and wartime codebreaking, ENIAC and its programmers, the first stored program, and the transistors, chips, and programming languages that followed.",
+    lectures: [
+      {
+        id: "history-electronic-1",
+        title: "Alan Turing and the Wartime Machines",
+        duration: "7 min",
+        body: "In 1936, the English mathematician Alan Turing wrote a paper describing an imaginary machine that reads and writes symbols on a long tape, following simple rules. This Turing machine showed that one machine, given the right instructions, could carry out any calculation that can be written as steps. That is the idea behind every general-purpose computer.\n\nDuring World War II, Turing worked at Bletchley Park in England, where codebreakers read secret German messages. He helped design the bombe, an electromechanical machine that searched for the settings of the Enigma cipher machine. Also at Bletchley, engineer Tommy Flowers built Colossus, which was working by early 1944 to break another German cipher. Colossus used about two thousand vacuum tubes and is often called the first programmable electronic digital computer. Its existence was kept secret for decades. In Germany, Konrad Zuse finished the Z3 in 1941, a programmable computer built with electrical relays. The codebreaking work is believed to have shortened the war.",
+        takeaways: [
+          "Turing's 1936 paper described a machine that could do any calculation written as steps.",
+          "Colossus, built by Tommy Flowers, was working by early 1944 and was kept secret for decades.",
+          "Konrad Zuse's Z3 of 1941 was a programmable computer built with relays."
+        ],
+        commands: [
+          { label: "Try it: see the processor that does Turing's steps billions of times a second", windows: "Get-CimInstance Win32_Processor | Select-Object Name", linux: "lscpu | grep 'Model name'", sona: "lscpu | grep 'Model name'", mac: "sysctl -n machdep.cpu.brand_string" }
+        ]
+      },
+      {
+        id: "history-electronic-2",
+        title: "ENIAC, Its Programmers, and the Stored Program",
+        duration: "7 min",
+        body: "ENIAC, the Electronic Numerical Integrator and Computer, was built at the University of Pennsylvania by J. Presper Eckert and John Mauchly. It was finished in 1945 and shown to the public in February 1946. ENIAC filled a large room, weighed about 30 tons, and used around 17,000 vacuum tubes. It could do about 5,000 additions a second, far faster than any person.\n\nENIAC was programmed by six women: Kathleen McNulty, Jean Jennings, Betty Snyder, Marlyn Wescoff, Frances Bilas, and Ruth Lichterman. With no manuals or programming languages, they worked out how to program it by setting switches and plugging in cables, a job that could take days. Their work was overlooked for many years. Changing ENIAC's program meant rewiring it, so engineers proposed the stored-program idea, described in a 1945 report by John von Neumann: keep the program in memory alongside the data. On June 21, 1948, the Manchester Baby in England became the first computer to run a program stored in its memory, and EDSAC in Cambridge followed in 1949.",
+        takeaways: [
+          "ENIAC was finished in 1945, weighed about 30 tons, and used around 17,000 vacuum tubes.",
+          "Six women programmed ENIAC with switches and cables, without any manuals.",
+          "The Manchester Baby ran the first stored program on June 21, 1948."
+        ],
+        commands: [
+          { label: "Try it: see how much memory holds your programs now", windows: "systeminfo | findstr Memory", linux: "free -h", sona: "free -h", mac: "sysctl hw.memsize" }
+        ]
+      },
+      {
+        id: "history-electronic-3",
+        title: "Transistors, Chips, and Grace Hopper",
+        duration: "7 min",
+        body: "Vacuum tubes were large, hot, and burned out often. In 1947, John Bardeen, Walter Brattain, and William Shockley at Bell Labs invented the transistor, a small switch with no glowing parts; they shared the Nobel Prize in 1956. In 1958 Jack Kilby at Texas Instruments, and in 1959 Robert Noyce at Fairchild, made integrated circuits, many transistors on one small chip. In 1965 Gordon Moore noticed the number of transistors on a chip was doubling about every two years, a trend called Moore's law. Today a phone chip holds billions of them.\n\nComputers also needed easier ways to be told what to do. Grace Hopper, a mathematician and US Navy officer, worked on the Harvard Mark I and Mark II. In 1947 her team found a moth stuck in the Mark II and taped it in the logbook as the first actual case of a bug being found. In 1952 she created one of the first compilers, which turns words into machine instructions, and her ideas shaped COBOL in 1959. FORTRAN, from IBM in 1957, let scientists write formulas. UNIVAC I, sold from 1951, became famous for predicting the 1952 US election on television.",
+        takeaways: [
+          "The transistor was invented at Bell Labs in 1947; integrated circuits followed in 1958 and 1959.",
+          "Moore's law: transistors on a chip doubled about every two years.",
+          "Grace Hopper made one of the first compilers in 1952 and shaped COBOL; FORTRAN came in 1957."
+        ],
+        commands: [
+          { label: "Try it: see how many processor cores your chip has", windows: "Get-CimInstance Win32_Processor | Select-Object NumberOfCores", linux: "nproc", sona: "nproc", mac: "sysctl -n hw.ncpu" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "hel-q1", q: "What did Alan Turing's 1936 paper describe?", choices: ["The first website", "An imaginary machine that could do any calculation written as steps", "The first smartphone", "A new kind of loom"], answer: 1, explain: "The Turing machine is the idea behind every general-purpose computer." },
+      { id: "hel-q2", q: "Who built Colossus, the codebreaking computer at Bletchley Park?", choices: ["Tommy Flowers", "Steve Jobs", "Herman Hollerith", "Tim Berners-Lee"], answer: 0, explain: "Engineer Tommy Flowers built Colossus, working by early 1944." },
+      { id: "hel-q3", q: "About how many vacuum tubes did ENIAC use?", choices: ["About 17", "About 1,700", "About 17,000", "About 17 million"], answer: 2, explain: "ENIAC used around 17,000 vacuum tubes and weighed about 30 tons." },
+      { id: "hel-q4", q: "Who programmed ENIAC?", choices: ["Nobody; it programmed itself", "Six women who worked it out without manuals", "Robots", "Only its builders"], answer: 1, explain: "Kathleen McNulty, Jean Jennings, Betty Snyder, Marlyn Wescoff, Frances Bilas, and Ruth Lichterman." },
+      { id: "hel-q5", q: "What replaced hot, fragile vacuum tubes after 1947?", choices: ["Transistors", "Punched cards", "Gears", "Light bulbs"], answer: 0, explain: "The transistor, invented at Bell Labs in 1947, was small and reliable." },
+      { id: "hel-q6", q: "What did Grace Hopper's team tape into the Mark II logbook in 1947?", choices: ["A photo", "A moth, the first actual case of a bug being found", "A punched card", "A transistor"], answer: 1, explain: "The moth found in a relay became a famous story about computer bugs." }
+    ]
+  },
+  {
+    id: "history-personal",
+    number: 31,
+    level: "history",
+    platform: "Cross-Platform",
+    title: "History 3: Personal Computers, Linux, and the Internet",
+    summary: "The microprocessor and home computers, the mouse and windows, Unix, GNU, and Linux, and how the internet, email, and the web began.",
+    lectures: [
+      {
+        id: "history-personal-1",
+        title: "The Microprocessor and Home Computers",
+        duration: "7 min",
+        body: "In 1971, Intel released the 4004, the first commercial microprocessor: a whole computer processor on a single chip. Chips like it made small, affordable computers possible. In January 1975, the Altair 8800 kit appeared on the cover of Popular Electronics, and hobbyists rushed to build it. Bill Gates and Paul Allen wrote a version of the BASIC language for it and founded Microsoft that year.\n\nIn 1976, Steve Jobs and Steve Wozniak founded Apple, and their Apple II of 1977 became one of the first popular home computers, along with the Commodore PET and the TRS-80 the same year. In 1981, IBM released the IBM PC, which ran Microsoft's MS-DOS. Other companies made compatible PCs, which is why Windows computers today are still called PCs. Computers moved from labs and offices into homes and schools, where families used them for writing, games, and learning to program.",
+        takeaways: [
+          "The Intel 4004 of 1971 was the first commercial microprocessor.",
+          "The Altair 8800 (1975) started the hobby boom; Microsoft (1975) and Apple (1976) were founded.",
+          "The Apple II (1977) and IBM PC (1981) brought computers into homes and offices."
+        ],
+        commands: [
+          { label: "Try it: see your operating system's name and version", windows: "winver (or systeminfo)", linux: "cat /etc/os-release", sona: "cat /etc/os-release", mac: "sw_vers" }
+        ]
+      },
+      {
+        id: "history-personal-2",
+        title: "Windows and Mice, Unix, GNU, and Linux",
+        duration: "7 min",
+        body: "In 1968, Douglas Engelbart gave a famous demonstration of the computer mouse, linked documents, and video calls. At Xerox PARC, the Alto of 1973 showed windows, icons, and menus on screen. Apple brought these ideas to the public with the Macintosh in 1984, and Microsoft released Windows 1.0 in 1985. Pictures on screen made computers easier for many people, but they also created new barriers for blind users, which screen readers later had to solve.\n\nMeanwhile, in 1969 Ken Thompson and Dennis Ritchie at Bell Labs created Unix, and Ritchie's C language followed around 1972. Unix ideas, like small tools joined with pipes and everything in one folder tree, shaped Linux and macOS. In 1983, Richard Stallman started the GNU project to build a free Unix-like system. On August 25, 1991, a Finnish student named Linus Torvalds announced a hobby kernel he called Linux. Together with GNU tools it became a complete free system, and today Linux runs most web servers, all of the top supercomputers, and Android phones. NixOS, which Sona is built on, began as a research project in the early 2000s.",
+        takeaways: [
+          "Engelbart showed the mouse in 1968; the Macintosh (1984) and Windows 1.0 (1985) brought windows and icons to the public.",
+          "Unix was created at Bell Labs in 1969; GNU began in 1983.",
+          "Linus Torvalds announced Linux on August 25, 1991; it now runs servers, supercomputers, Android, and Sona."
+        ],
+        commands: [
+          { label: "Try it: see your kernel, a descendant of these ideas", windows: "ver", linux: "uname -a", sona: "uname -a", mac: "uname -a" },
+          { label: "Try it: open a Unix-style manual page", windows: "Get-Help Get-ChildItem", linux: "man ls", sona: "man ls", mac: "man ls" }
+        ]
+      },
+      {
+        id: "history-personal-3",
+        title: "The Internet, Email, and the World Wide Web",
+        duration: "7 min",
+        body: "The internet grew from ARPANET, a US research network. On October 29, 1969, the first message was sent from UCLA to the Stanford Research Institute. The plan was to type LOGIN, but the system crashed after two letters, so the first message was LO. In 1971 Ray Tomlinson sent the first network email and chose the at sign to join a user's name and computer. On January 1, 1983, ARPANET switched to TCP/IP, the rules the internet still uses, which is why that day is often called the birthday of the internet.\n\nThe internet carried email and files, but finding information was hard. In 1989, Tim Berners-Lee, working at CERN in Switzerland, proposed the World Wide Web: pages linked together and read in a browser. The first website went online in 1991, and in 1993 CERN made the web free for anyone to use. Search engines, online shopping, video, and social media followed. Because web pages are made of text and structure, a well-built website can be read by any screen reader, which is one reason accessible web design matters so much.",
+        takeaways: [
+          "ARPANET sent its first message, LO, on October 29, 1969.",
+          "Ray Tomlinson sent the first network email in 1971 using the at sign; TCP/IP started January 1, 1983.",
+          "Tim Berners-Lee proposed the web in 1989; the first website went online in 1991."
+        ],
+        commands: [
+          { label: "Try it: visit the first website (restored by CERN)", windows: "start https://info.cern.ch", linux: "xdg-open https://info.cern.ch", sona: "xdg-open https://info.cern.ch", mac: "open https://info.cern.ch" },
+          { label: "Try it: send test messages across the network", windows: "ping example.com", linux: "ping -c 3 example.com", sona: "ping -c 3 example.com", mac: "ping -c 3 example.com" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "hip-q1", q: "What was special about the Intel 4004 of 1971?", choices: ["It was the first commercial microprocessor, a processor on one chip", "It was the first phone", "It was a loom", "It was the first website"], answer: 0, explain: "The 4004 put a whole processor on one chip." },
+      { id: "hip-q2", q: "Which home computer did Apple release in 1977?", choices: ["The Macintosh", "The Apple II", "The iPhone", "The Altair"], answer: 1, explain: "The Apple II of 1977 was one of the first popular home computers." },
+      { id: "hip-q3", q: "Who gave a famous 1968 demonstration of the computer mouse?", choices: ["Douglas Engelbart", "Ada Lovelace", "Grace Hopper", "Linus Torvalds"], answer: 0, explain: "Engelbart's demo showed the mouse, linked documents, and video calls." },
+      { id: "hip-q4", q: "When did Linus Torvalds announce Linux?", choices: ["1969", "August 25, 1991", "2007", "1837"], answer: 1, explain: "He announced his hobby kernel on August 25, 1991." },
+      { id: "hip-q5", q: "What was the first message sent over ARPANET in 1969?", choices: ["Hello world", "LO, because the system crashed while typing LOGIN", "Testing", "Help"], answer: 1, explain: "The system crashed after two letters, so the first message was LO." },
+      { id: "hip-q6", q: "Who proposed the World Wide Web in 1989?", choices: ["Tim Berners-Lee", "Bill Gates", "Charles Babbage", "Steve Wozniak"], answer: 0, explain: "Tim Berners-Lee proposed the web at CERN; the first website went online in 1991." }
+    ]
+  },
+  {
+    id: "history-access",
+    number: 32,
+    level: "history",
+    platform: "Cross-Platform",
+    title: "History 4: Phones, Accessible Technology, and AI",
+    summary: "From early smartphones to the iPhone and Android, how braille, reading machines, and screen readers developed, and the story of artificial intelligence.",
+    lectures: [
+      {
+        id: "history-access-1",
+        title: "Mobile Phones and Smartphones",
+        duration: "6 min",
+        body: "Early mobile phones of the 1980s were large and only made calls. In 1994, the IBM Simon combined a phone with a touch screen, email, and a calendar, and it is often called the first smartphone. Through the late 1990s and 2000s, phones from Nokia, BlackBerry, and others added text messages, email, cameras, and web browsing, usually with small physical keypads that many blind users could learn by touch.\n\nIn 2007, Apple released the iPhone, with a large touch screen and almost no buttons. At first a flat glass screen seemed impossible for blind people to use, but in 2009 Apple added VoiceOver to the iPhone 3GS, with gestures that let blind users explore the screen by touch. The first Android phone came out in 2008, and Android added the TalkBack screen reader in 2009. App stores, which opened in 2008, let developers share apps with millions of people. Today a smartphone can read printed text aloud, describe photos, identify money and colors, and give walking directions, putting powerful tools in a pocket.",
+        takeaways: [
+          "The IBM Simon of 1994 is often called the first smartphone.",
+          "The iPhone came in 2007; VoiceOver arrived on the iPhone 3GS in 2009.",
+          "The first Android phone came in 2008, and TalkBack arrived in 2009."
+        ],
+        commands: [
+          { label: "Try it: hear your computer speak, as phones read aloud today", windows: "PowerShell: Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('Hello from the future')", linux: "spd-say \"Hello from the future\"", sona: "spd-say \"Hello from the future\"", mac: "say \"Hello from the future\"" }
+        ]
+      },
+      {
+        id: "history-access-2",
+        title: "Braille, Reading Machines, and Screen Readers",
+        duration: "7 min",
+        body: "Louis Braille, blinded as a child in France, published his system of raised dots in 1829, building on a military night-writing code. Braille gave blind people a way to read and write on their own. The Perkins Brailler, a sturdy braille typewriter, came out in 1951 and is still used. In 1976, Ray Kurzweil introduced the Kurzweil Reading Machine, which scanned printed books and read them aloud with a synthetic voice; it was one of the first uses of text recognition and speech together. Refreshable braille displays, with pins that rise and fall, appeared in the following years.\n\nWhen computers moved to pictures and windows, blind users risked being left out. Screen readers solved this. IBM released a screen reader in 1986, developed by Jim Thatcher. JAWS for Windows arrived in 1995, Narrator came with Windows 2000, VoiceOver came to the Mac in 2005, and NVDA, the free screen reader started by Michael Curran, appeared in 2006. Orca brought a screen reader to the GNOME desktop in the same period. Laws and guidelines such as the Web Content Accessibility Guidelines pushed apps and websites to work with them. Sona and its Linda screen reader continue this story.",
+        takeaways: [
+          "Louis Braille published his raised-dot system in 1829; the Perkins Brailler followed in 1951.",
+          "The Kurzweil Reading Machine of 1976 read printed books aloud.",
+          "Screen readers: IBM 1986, JAWS for Windows 1995, Narrator 2000, VoiceOver 2005, NVDA 2006."
+        ],
+        commands: [
+          { label: "Try it: check that today's screen reader is running", windows: "Listen for NVDA or Narrator (Ctrl+Win+Enter turns Narrator on)", linux: "pgrep -a orca", sona: "sona-reader", mac: "VO+F8 opens VoiceOver Utility" }
+        ]
+      },
+      {
+        id: "history-access-3",
+        title: "Artificial Intelligence and the Future",
+        duration: "7 min",
+        body: "The term artificial intelligence was coined for a 1956 summer workshop at Dartmouth College organized by John McCarthy and others, who hoped machines could learn and reason. Progress came in waves. Early programs played checkers and solved logic puzzles. In 1997, IBM's Deep Blue computer beat world chess champion Garry Kasparov. In the 2010s, a method called deep learning, using large networks trained on huge amounts of data, made computers much better at recognizing speech, faces, and objects in photos.\n\nIn the early 2020s, large language models made chat assistants common, able to answer questions, write, and explain in plain language. For blind and low vision people, AI has opened new doors: apps can describe photos and scenes, read handwriting, and help with forms, building on decades of work on speech and text recognition. AI can also be wrong, so check important facts, and never share passwords with it. The history of computers shows a pattern: each new tool, from the abacus to AI, works best when it is designed so that everyone, including people with disabilities, can use it.",
+        takeaways: [
+          "The term artificial intelligence was coined for the 1956 Dartmouth workshop.",
+          "Deep Blue beat Garry Kasparov at chess in 1997; deep learning took off in the 2010s.",
+          "AI can describe images and help blind users, but it can be wrong, so check important facts."
+        ],
+        commands: [
+          { label: "Try it: see how long your computer has been on", windows: "PowerShell: (Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime", linux: "uptime", sona: "uptime", mac: "uptime" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "hia-q1", q: "Which 1994 device is often called the first smartphone?", choices: ["The IBM Simon", "The iPhone", "The Altair", "The Pascaline"], answer: 0, explain: "The IBM Simon combined a phone with a touch screen, email, and a calendar." },
+      { id: "hia-q2", q: "When did VoiceOver come to the iPhone, making touch screens usable for blind people?", choices: ["1984", "2009, on the iPhone 3GS", "1995", "2020"], answer: 1, explain: "VoiceOver arrived on the iPhone 3GS in 2009." },
+      { id: "hia-q3", q: "When did Louis Braille publish his raised-dot system?", choices: ["1829", "1642", "1946", "1991"], answer: 0, explain: "Louis Braille published his system in 1829." },
+      { id: "hia-q4", q: "What did the 1976 Kurzweil Reading Machine do?", choices: ["Played chess", "Scanned printed books and read them aloud", "Sent email", "Printed braille only"], answer: 1, explain: "It combined text recognition and speech to read books aloud." },
+      { id: "hia-q5", q: "Which free screen reader for Windows appeared in 2006?", choices: ["NVDA", "JAWS", "Narrator", "TalkBack"], answer: 0, explain: "NVDA, started by Michael Curran, appeared in 2006." },
+      { id: "hia-q6", q: "Where was the term artificial intelligence coined?", choices: ["For a 1956 workshop at Dartmouth College", "At Bletchley Park in 1944", "At CERN in 1989", "At Apple in 2007"], answer: 0, explain: "John McCarthy and others organized the 1956 Dartmouth workshop." }
+    ]
+  }
+);
+
+FLASHCARDS.push(
+  { id: "fc-53", deck: "History Course", front: "Babbage and Lovelace", back: "Charles Babbage described the Analytical Engine in 1837. Ada Lovelace's 1843 notes include what is often called the first published computer program." },
+  { id: "fc-54", deck: "History Course", front: "ENIAC", back: "Finished in 1945, about 30 tons and 17,000 vacuum tubes, programmed by six women without manuals." },
+  { id: "fc-55", deck: "History Course", front: "Linux and the Web", back: "Linus Torvalds announced Linux on August 25, 1991. Tim Berners-Lee proposed the web in 1989; the first website went online in 1991." },
+  { id: "fc-56", deck: "History Course", front: "Accessible Technology", back: "Braille 1829, Perkins Brailler 1951, Kurzweil Reading Machine 1976, IBM screen reader 1986, JAWS for Windows 1995, VoiceOver 2005, NVDA 2006, iPhone VoiceOver 2009." }
 );
 
 var getModule = function (id) {

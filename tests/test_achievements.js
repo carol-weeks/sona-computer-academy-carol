@@ -6,10 +6,10 @@ const C = require("../www/course_data.js");
 const K = require("../www/keyboard.js");
 
 const none = A.computeAchievements({});
-assert.strictEqual(none.length, 61, "Expected 61 achievements");
+assert.strictEqual(none.length, 62, "Expected 62 achievements");
 assert.strictEqual(new Set(none.map(a => a.id)).size, none.length, "ids must be unique");
 assert(none.every(a => !a.earned && a.name && a.desc && a.group && a.need >= 1), "nothing is earned at the start");
-assert.strictEqual(A.achievementSummary({}), "You have earned 0 of 61 achievements.");
+assert.strictEqual(A.achievementSummary({}), "You have earned 0 of 62 achievements.");
 for (const lvl of C.LEVELS) assert(none.some(a => a.id === "level-" + lvl.id), "every level and course has an achievement: " + lvl.id);
 
 // First lecture and a perfect quiz.
@@ -79,8 +79,10 @@ C.FLASHCARDS.forEach(f => { full.completedDecks[f.deck] = true; });
 C.TRANSLATOR_ITEMS.forEach(t => { full.practicedTranslator[t.id] = true; });
 K.TYPING_DRILLS.concat(K.SENTENCE_LESSONS).forEach(d => { full.typingScores[d.id] = { wpm: 80, accuracy: 100 }; });
 full.typingQuizBest = {}; K.TYPING_QUIZZES.forEach(q => { full.typingQuizBest[q.id] = { score: 180, stars: 3 }; });
-assert.strictEqual(A.earnedAchievementIds(full).length, 61, "everything done earns all 61");
-assert.strictEqual(A.achievementSummary(full), "You have earned 61 of 61 achievements.");
+assert.strictEqual(A.earnedAchievementIds(full).length, 62, "everything done earns all 62");
+assert.strictEqual(A.achievementSummary(full), "You have earned 62 of 62 achievements.");
 assert.strictEqual(A.achievementSummary(full, "typing"), "You have earned 37 of 37 Typing Course achievements.");
 
-console.log("ACHIEVEMENT TESTS PASSED: 61 achievements, 37 for the Typing Course.");
+assert.strictEqual(none.find(a => a.id === "level-history").name, "Computer Historian");
+
+console.log("ACHIEVEMENT TESTS PASSED: 62 achievements, 37 for the Typing Course.");

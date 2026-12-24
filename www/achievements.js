@@ -13,7 +13,8 @@ var ACH_LEVEL_NAMES = {
   "linux-course": ["Linux Graduate", "Pass every module quiz in the Linux Course."],
   "mac-course": ["Mac Graduate", "Pass every module quiz in the Mac Course."],
   "screen-readers": ["Screen Reader Expert", "Pass every module quiz in the Screen Reader Course."],
-  typing: ["Keyboard Graduate", "Pass every module quiz in the Typing and Keyboard Course."]
+  typing: ["Keyboard Graduate", "Pass every module quiz in the Typing and Keyboard Course."],
+  history: ["Computer Historian", "Pass every module quiz in the History of Computers Course."]
 };
 
 // Typing results faster than this are not counted (for example, text pasted in).

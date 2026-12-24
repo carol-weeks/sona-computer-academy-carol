@@ -327,6 +327,8 @@ class AcademyWin {
       const rows = this.modList.get_children();
       check(rows.length === 3 && rows.every(r => r._mod.title.indexOf(word) === 0), word + " lists its 3 modules");
     }
+    this.levelCombo.set_active_id("history");
+    check(this.modList.get_children().length === 4 && this.modList.get_children()[0]._mod.title.indexOf("History 1") === 0, "History of Computers Course lists its 4 modules");
     this.selectModule(NS.getModule("mac-course-start"), 1);
     check(this.activeReadText.indexOf("VoiceOver") !== -1 && this.activeReadText.indexOf("  Mac:     Command+F5") !== -1, "Mac lecture shows Mac commands");
     this.levelCombo.set_active_id("all");
