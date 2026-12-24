@@ -30,10 +30,11 @@ function readText(path) {
 }
 
 const NS = (0, eval)(
-  ["course_data.js", "sounds.js", "accounts.js", "keyboard.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
+  ["course_data.js", "sounds.js", "accounts.js", "keyboard.js", "achievements.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
   "\n;({ LEVELS, MODULES, IT_QUESTIONS, TRANSLATOR_ITEMS, LAB_TASKS, FLASHCARDS, getModule, checkLabCommand, computeProgress, SOUND_NAMES, makeSound, wavBytes, " +
   "newProgress, hasProgress, pickProgress, applyProgress, mergeProgress, fixAccounts, learnerNames, findLearner, needsPassword, checkPassword, createLearner, changePassword, makeBackup, readBackup, backupFileName, spokenTime, SIGN_IN_DEFAULTS, progressKey, saveNotice, betterTyping, " +
-  "KEY_GROUPS, KEYS, TOUR_ORDER, TYPING_DRILLS, findKeyByHardware, getKey, getDrill, describeKey, tourPrompt, scoreTyping, typingFeedback })"
+  "KEY_GROUPS, KEYS, TOUR_ORDER, TYPING_DRILLS, findKeyByHardware, getKey, getDrill, describeKey, tourPrompt, scoreTyping, typingFeedback, " +
+  "computeAchievements, earnedAchievementIds, newAchievements, achievementMessage, achievementSummary, achievementLine })"
 );
 
 if (ARGV.indexOf("--headless-check") !== -1) {
@@ -175,6 +176,8 @@ class AcademyWin {
     this.guestReminded = false;
     this.switching = false;
     this.lastNotice = "";
+    this.earnedIds = NS.earnedAchievementIds(this.data);
+    this.lastAchievement = "";
     this.kbMode = null; // null | "explore" | "tour"
     this.kbHeld = new Set();
     this.kbEscAt = 0;
@@ -286,6 +289,7 @@ class AcademyWin {
     check(d.current === "Carol" && Object.keys(d.completedLectures).length === 0, "new learner Carol starts fresh");
     this.completeCurrentLecture();
     check(Object.keys(d.completedLectures).length === 1, "Carol finished a lecture");
+    check(this.lastAchievement.indexOf("Achievement unlocked: First Steps") === 0, "Carol unlocks First Steps");
     this.signOut();
     check(d.current === null && Object.keys(d.completedLectures).length === 0, "signed out as guest");
     this.refreshAccountTab();
@@ -345,8 +349,14 @@ class AcademyWin {
     check(this.kbMode === null, "Escape twice stops the Key Explorer");
     this.drillCombo.set_active_id("drill-home-left");
     this.drillEntry.set_text(NS.getDrill("drill-home-left").text);
+    this.drillStart = GLib.get_monotonic_time() - 20000000; // as if typed over 20 seconds
     this.checkDrill();
     check(this.data.typingScores["drill-home-left"].accuracy === 100 && this.drillResultLbl.get_text().indexOf("Perfect") !== -1, "typing practice scores a perfect line");
+    check(this.lastAchievement.indexOf("Perfect Typist") !== -1 && this.lastAchievement.indexOf("First Drill") !== -1, "a perfect drill unlocks typing achievements: " + this.lastAchievement);
+    this.refreshProgressTab();
+    check(this.achList.get_children().length === NS.computeAchievements({}).length && this.achSummaryLbl.get_text().indexOf("You have earned") === 0, "Progress tab lists every achievement");
+    this.save();
+    check(this.lastAchievement === "", "nothing new, nothing announced");
     this.notebook.set_current_page(0);
     print("SELFTEST " + (out.some(l => l.startsWith("FAIL")) ? "FAILED" : "PASSED") + "\n" + out.join("\n"));
     this.quit();
@@ -365,6 +375,11 @@ class AcademyWin {
       if (!d.current) this.guestReminded = true;
       this.noticeLater(this.lastNotice);
     }
+    // Achievements: celebrate any that this change unlocked (not when switching learners).
+    const fresh = changed ? NS.newAchievements(this.earnedIds, d) : [];
+    this.earnedIds = NS.earnedAchievementIds(d);
+    this.lastAchievement = NS.achievementMessage(fresh);
+    if (this.lastAchievement) this.celebrateLater(this.lastAchievement);
     if (d.current && d.learners[d.current]) {
       d.lastSaved = new Date().toISOString();
       d.learners[d.current].progress = NS.pickProgress(d, d.current);
@@ -949,7 +964,19 @@ class AcademyWin {
     this.progDetailLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
     box.pack_start(this.progDetailLbl, false, false, 0);
     box.pack_start(this.mkBtn("Play Congratulatory Fanfare", () => this.announce("Playing course victory fanfare!", "course_complete"), null), false, false, 0);
-    return box;
+
+    // Achievements
+    const ach = this.mkSection(box, "Achievements");
+    this.achSummaryLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true });
+    ach.pack_start(this.achSummaryLbl, false, false, 0);
+    this.achList = new Gtk.ListBox();
+    this.achList.set_selection_mode(Gtk.SelectionMode.NONE);
+    accName(this.achList, "Achievements", "Earned achievements come first. Use the arrow keys to read each one.");
+    ach.pack_start(this.achList, false, false, 0);
+
+    const scroll = new Gtk.ScrolledWindow({ hscrollbar_policy: Gtk.PolicyType.NEVER });
+    scroll.add(box);
+    return scroll;
   }
 
   refreshProgressTab() {
@@ -962,6 +989,18 @@ class AcademyWin {
       `Flashcard decks completed: ${p.completedDecks} of ${p.totalDecks}\n` +
       `Best IT Practice Exam score: ${p.itBestScore}%`
     );
+    if (!this.achList) return;
+    const all = NS.computeAchievements(this.data);
+    this.achSummaryLbl.set_text(NS.achievementSummary(this.data));
+    for (const ch of this.achList.get_children()) this.achList.remove(ch);
+    for (const a of all.filter(x => x.earned).concat(all.filter(x => !x.earned))) {
+      const text = NS.achievementLine(a);
+      const row = new Gtk.ListBoxRow();
+      row.add(new Gtk.Label({ label: (a.earned ? "★ " : "") + text, xalign: 0, wrap: true, margin: 4 }));
+      accName(row, text, a.group);
+      this.achList.add(row);
+    }
+    this.achList.show_all();
   }
 
   // ---- Tab 7: Settings ----
@@ -1134,6 +1173,19 @@ class AcademyWin {
       const old = this.statusLbl.get_text();
       this.statusLbl.set_text(old && old.indexOf(msg) === -1 ? old + " " + msg : msg);
       if (this.settings.speech && this.settings.speakMenus) this.speaker.say(msg, false, this.settings.rate);
+      return GLib.SOURCE_REMOVE;
+    });
+  }
+
+  // Says a newly unlocked achievement after the action's own message and sound.
+  celebrateLater(msg) {
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 700, () => {
+      if (this.closing) return GLib.SOURCE_REMOVE;
+      const old = this.statusLbl.get_text();
+      this.statusLbl.set_text(old && old.indexOf(msg) === -1 ? old + " " + msg : msg);
+      this.audio.play("module_complete");
+      this.say(msg, false);
+      if (this.achList) this.refreshProgressTab();
       return GLib.SOURCE_REMOVE;
     });
   }

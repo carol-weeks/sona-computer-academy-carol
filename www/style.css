@@ -442,3 +442,17 @@ input[type="file"] {
   outline: 4px solid #1a73e8;
   outline-offset: 3px;
 }
+
+.ach-list {
+  list-style: none;
+  padding: 0;
+}
+
+.ach-list .ach {
+  margin: 8px 0;
+  line-height: 1.5;
+}
+
+.ach-list .ach.earned {
+  font-weight: 600;
+}

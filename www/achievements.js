@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Sona Computer Academy achievements (added in 1.2.0).
+// Copyright (C) 2026 Carol and Josh (jhdrummer3)
+// Achievements are worked out from each learner's progress, so nothing extra is saved:
+// they follow the learner, their backups, and every device. Load after course_data.js
+// and keyboard.js.
+
+var ACH_LEVEL_NAMES = {
+  basic: ["Basics Graduate", "Pass every Level 1 module quiz."],
+  intermediate: ["Windows and Linux Bridge", "Pass every Level 2 module quiz."],
+  advanced: ["System Admin", "Pass every Level 3 module quiz."],
+  itpro: ["IT Pro Support", "Pass every Level 4 module quiz."],
+  "linux-course": ["Linux Graduate", "Pass every module quiz in the Linux Course."],
+  "mac-course": ["Mac Graduate", "Pass every module quiz in the Mac Course."],
+  "screen-readers": ["Screen Reader Expert", "Pass every module quiz in the Screen Reader Course."],
+  typing: ["Keyboard Graduate", "Pass every module quiz in the Typing and Keyboard Course."]
+};
+
+// Typing results faster than this are not counted (for example, text pasted in).
+var ACH_MAX_REAL_WPM = 200;
+
+function achData() {
+  if (typeof MODULES !== "undefined") {
+    return { MODULES: MODULES, LEVELS: LEVELS, LAB_TASKS: LAB_TASKS, FLASHCARDS: FLASHCARDS, KEYS: KEYS, TYPING_DRILLS: TYPING_DRILLS, computeProgress: computeProgress };
+  }
+  var c = require("./course_data.js"), k = require("./keyboard.js");
+  return { MODULES: c.MODULES, LEVELS: c.LEVELS, LAB_TASKS: c.LAB_TASKS, FLASHCARDS: c.FLASHCARDS, KEYS: k.KEYS, TYPING_DRILLS: k.TYPING_DRILLS, computeProgress: c.computeProgress };
+}
+
+function achCount(obj) {
+  return Object.keys(obj || {}).filter(function (k) { return !!obj[k]; }).length;
+}
+
+// The list of achievements, each with a check that returns how much is done and how much is needed.
+function achievementList() {
+  var D = achData();
+  var totalLectures = D.MODULES.reduce(function (n, m) { return n + m.lectures.length; }, 0);
+  var decks = [];
+  D.FLASHCARDS.forEach(function (f) { if (decks.indexOf(f.deck) === -1) decks.push(f.deck); });
+  var homeKeys = D.KEYS.filter(function (k) { return k.group === "home"; });
+  var passed = function (st, m) { var s = (st.quizScores || {})[m.id]; return typeof s === "number" && s >= 70; };
+  var realScores = function (st) {
+    var t = st.typingScores || {};
+    return Object.keys(t).map(function (id) { return t[id]; }).filter(function (r) { return r && Number(r.wpm) <= ACH_MAX_REAL_WPM; });
+  };
+  var bestWpm = function (st, minAcc) {
+    return realScores(st).filter(function (r) { return Number(r.accuracy) >= minAcc; }).reduce(function (b, r) { return Math.max(b, Number(r.wpm) || 0); }, 0);
+  };
+
+  var list = [
+    { id: "first-lecture", group: "Lectures", name: "First Steps", desc: "Finish your first lecture.", check: function (st) { return [achCount(st.completedLectures), 1]; } },
+    { id: "lectures-10", group: "Lectures", name: "Bookworm", desc: "Finish 10 lectures.", check: function (st) { return [achCount(st.completedLectures), 10]; } },
+    { id: "lectures-half", group: "Lectures", name: "Halfway Scholar", desc: "Finish half of all lectures.", check: function (st) { return [achCount(st.completedLectures), Math.ceil(totalLectures / 2)]; } },
+    { id: "lectures-all", group: "Lectures", name: "Lecture Master", desc: "Finish every lecture.", check: function (st) { return [achCount(st.completedLectures), totalLectures]; } },
+    { id: "first-quiz", group: "Quizzes", name: "Quiz Starter", desc: "Pass your first module quiz with 70 percent or more.", check: function (st) { return [D.MODULES.filter(function (m) { return passed(st, m); }).length, 1]; } },
+    { id: "perfect-quiz", group: "Quizzes", name: "Perfect Score", desc: "Get 100 percent on a module quiz.", check: function (st) { var q = st.quizScores || {}; return [Object.keys(q).filter(function (id) { return q[id] === 100; }).length, 1]; } },
+    { id: "quizzes-10", group: "Quizzes", name: "Quiz Champion", desc: "Pass 10 module quizzes.", check: function (st) { return [D.MODULES.filter(function (m) { return passed(st, m); }).length, 10]; } },
+    { id: "quizzes-all", group: "Quizzes", name: "Every Module Passed", desc: "Pass every module quiz in the Academy.", check: function (st) { return [D.MODULES.filter(function (m) { return passed(st, m); }).length, D.MODULES.length]; } }
+  ];
+
+  D.LEVELS.forEach(function (lvl) {
+    var mods = D.MODULES.filter(function (m) { return m.level === lvl.id; });
+    var names = ACH_LEVEL_NAMES[lvl.id] || [lvl.name + " Complete", "Pass every module quiz in " + lvl.name + "."];
+    list.push({ id: "level-" + lvl.id, group: "Levels and Courses", name: names[0], desc: names[1],
+      check: function (st) { return [mods.filter(function (m) { return passed(st, m); }).length, mods.length]; } });
+  });
+
+  list.push(
+    { id: "exam-taken", group: "IT Exam", name: "Exam Taker", desc: "Finish an IT Practice Exam or Drill.", check: function (st) { return [Number(st.itBestScore) > 0 ? 1 : 0, 1]; } },
+    { id: "exam-80", group: "IT Exam", name: "IT Exam Pass", desc: "Score 80 percent or more on the IT Exam.", check: function (st) { return [Math.min(Number(st.itBestScore) || 0, 80), 80]; } },
+    { id: "exam-100", group: "IT Exam", name: "IT Exam Perfect", desc: "Score 100 percent on the IT Exam.", check: function (st) { return [Number(st.itBestScore) || 0, 100]; } },
+    { id: "lab-1", group: "Practice Tools", name: "First Command", desc: "Solve your first Command Lab task.", check: function (st) { return [achCount(st.completedLabs), 1]; } },
+    { id: "lab-all", group: "Practice Tools", name: "Command Lab Expert", desc: "Solve every Command Lab task.", check: function (st) { return [D.LAB_TASKS.filter(function (t) { return (st.completedLabs || {})[t.id]; }).length, D.LAB_TASKS.length]; } },
+    { id: "deck-1", group: "Practice Tools", name: "First Deck", desc: "Finish a flashcard deck.", check: function (st) { return [decks.filter(function (d) { return (st.completedDecks || {})[d]; }).length, 1]; } },
+    { id: "deck-all", group: "Practice Tools", name: "Flashcard Master", desc: "Finish every flashcard deck.", check: function (st) { return [decks.filter(function (d) { return (st.completedDecks || {})[d]; }).length, decks.length]; } },
+    { id: "translator-10", group: "Practice Tools", name: "Bridge Builder", desc: "Mark 10 Translator tasks as practiced.", check: function (st) { return [achCount(st.practicedTranslator), 10]; } },
+    { id: "keys-10", group: "Keyboard", name: "Key Finder", desc: "Find 10 keys with the Key Explorer or the Guided Tour.", check: function (st) { return [D.KEYS.filter(function (k) { return (st.keysFound || {})[k.id]; }).length, 10]; } },
+    { id: "home-row", group: "Keyboard", name: "Home Row Hero", desc: "Find every key on the home row.", check: function (st) { return [homeKeys.filter(function (k) { return (st.keysFound || {})[k.id]; }).length, homeKeys.length]; } },
+    { id: "keys-50", group: "Keyboard", name: "Keyboard Explorer", desc: "Find 50 keys.", check: function (st) { return [D.KEYS.filter(function (k) { return (st.keysFound || {})[k.id]; }).length, 50]; } },
+    { id: "keys-all", group: "Keyboard", name: "Every Key", desc: "Find every key on the keyboard.", check: function (st) { return [D.KEYS.filter(function (k) { return (st.keysFound || {})[k.id]; }).length, D.KEYS.length]; } },
+    { id: "drill-1", group: "Typing", name: "First Drill", desc: "Finish a Typing Practice drill.", check: function (st) { return [realScores(st).length ? 1 : 0, 1]; } },
+    { id: "drill-perfect", group: "Typing", name: "Perfect Typist", desc: "Type a drill with no mistakes.", check: function (st) { return [realScores(st).filter(function (r) { return Number(r.accuracy) === 100; }).length ? 1 : 0, 1]; } },
+    { id: "wpm-30", group: "Typing", name: "Speedy Fingers", desc: "Type 30 words a minute with at least 90 percent accuracy.", check: function (st) { return [Math.min(bestWpm(st, 90), 30), 30]; } },
+    { id: "wpm-50", group: "Typing", name: "Lightning Fingers", desc: "Type 50 words a minute with at least 95 percent accuracy.", check: function (st) { return [Math.min(bestWpm(st, 95), 50), 50]; } },
+    { id: "drills-all", group: "Typing", name: "Drill Master", desc: "Finish every typing drill with at least 90 percent accuracy.", check: function (st) { var t = st.typingScores || {}; return [D.TYPING_DRILLS.filter(function (d) { return t[d.id] && Number(t[d.id].accuracy) >= 90 && Number(t[d.id].wpm) <= ACH_MAX_REAL_WPM; }).length, D.TYPING_DRILLS.length]; } },
+    { id: "certificate", group: "Certificate", name: "Graduate", desc: "Unlock the Sona Computer Academy certificate.", check: function (st) { return [D.computeProgress(st).certificateUnlocked ? 1 : 0, 1]; } }
+  );
+  return list;
+}
+
+var ACHIEVEMENTS = null;
+
+// Every achievement with earned, have, and need for this learner's progress.
+var computeAchievements = function (state) {
+  if (!ACHIEVEMENTS) ACHIEVEMENTS = achievementList();
+  state = state || {};
+  return ACHIEVEMENTS.map(function (a) {
+    var r = a.check(state);
+    var have = Math.min(Number(r[0]) || 0, r[1]);
+    return { id: a.id, group: a.group, name: a.name, desc: a.desc, have: have, need: r[1], earned: have >= r[1] };
+  });
+};
+
+var earnedAchievementIds = function (state) {
+  return computeAchievements(state).filter(function (a) { return a.earned; }).map(function (a) { return a.id; });
+};
+
+// Achievements earned now that were not in the list from before.
+var newAchievements = function (beforeIds, state) {
+  var before = {};
+  (beforeIds || []).forEach(function (id) { before[id] = true; });
+  return computeAchievements(state).filter(function (a) { return a.earned && !before[a.id]; });
+};
+
+var achievementMessage = function (list) {
+  if (!list || !list.length) return "";
+  if (list.length === 1) return "Achievement unlocked: " + list[0].name + ". " + list[0].desc;
+  return list.length + " achievements unlocked: " + list.map(function (a) { return a.name; }).join(", ") + ".";
+};
+
+var achievementSummary = function (state) {
+  var all = computeAchievements(state);
+  var got = all.filter(function (a) { return a.earned; }).length;
+  return "You have earned " + got + " of " + all.length + " achievements.";
+};
+
+// One line per achievement, for lists read by screen readers.
+var achievementLine = function (a) {
+  return (a.earned ? "Earned: " : "Not yet: ") + a.name + ". " + a.desc + (a.earned || a.need === 1 ? "" : " Progress: " + a.have + " of " + a.need + ".");
+};
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    computeAchievements: computeAchievements, earnedAchievementIds: earnedAchievementIds, newAchievements: newAchievements,
+    achievementMessage: achievementMessage, achievementSummary: achievementSummary, achievementLine: achievementLine,
+    ACH_MAX_REAL_WPM: ACH_MAX_REAL_WPM
+  };
+}

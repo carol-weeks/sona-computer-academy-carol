@@ -97,12 +97,23 @@
 
   // A guest's progress is not kept after the app closes.
   // Sign In and Save Progress settings: tell the learner about saves when asked to.
-  var saveWatch = { key: null, switching: false, guestReminded: false };
+  var saveWatch = { key: null, switching: false, guestReminded: false, earned: null };
   function noticeAfterSave() {
     var key = progressKey(state);
     var changed = saveWatch.key !== null && key !== saveWatch.key && !saveWatch.switching;
     saveWatch.key = key;
     var msg = saveNotice(state.settings, !!state.current, changed, saveWatch.guestReminded);
+    // Achievements: celebrate any that this change unlocked (not when switching learners).
+    var fresh = changed && saveWatch.earned ? newAchievements(saveWatch.earned, state) : [];
+    saveWatch.earned = earnedAchievementIds(state);
+    var ach = achievementMessage(fresh);
+    if (ach) {
+      setTimeout(function () {
+        playSound("module_complete");
+        announce(ach, "success");
+        if (state.view === "progress") render();
+      }, msg ? 3200 : 1500);
+    }
     if (!msg) return;
     if (!state.current) saveWatch.guestReminded = true;
     // Wait a moment so the message of the action itself is heard first.
@@ -1123,6 +1134,19 @@
       ])
     ]);
     main.appendChild(certCard);
+
+    var all = computeAchievements(state);
+    var ordered = all.filter(function (a) { return a.earned; }).concat(all.filter(function (a) { return !a.earned; }));
+    main.appendChild(el("section", { class: "card", "aria-labelledby": "ach-title" }, [
+      el("h2", { id: "ach-title", text: "Achievements" }),
+      el("p", { id: "ach-summary", text: achievementSummary(state) }),
+      el("ul", { id: "ach-list", class: "ach-list" }, ordered.map(function (a) {
+        return el("li", { class: a.earned ? "ach earned" : "ach" }, [
+          el("span", { class: a.earned ? "badge done" : "badge", text: a.earned ? "Earned" : "Not yet" }),
+          el("span", { text: " " + achievementLine(a).replace(/^(Earned|Not yet): /, "") })
+        ]);
+      }))
+    ]));
   }
 
   function renderSettings(main) {
@@ -1641,6 +1665,8 @@
 
   // ---- Navigation & Header Event Wiring ----
   function init() {
+    saveWatch.key = progressKey(state);
+    saveWatch.earned = earnedAchievementIds(state);
     var navBtns = document.querySelectorAll(".nav-btn");
     for (var i = 0; i < navBtns.length; i++) {
       (function (btn) {
