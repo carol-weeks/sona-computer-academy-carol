@@ -339,8 +339,8 @@
     }
 
     main.appendChild(el("section", { class: "card" }, [
-      el("h2", { text: "Course Modules (12 Modules, 36 Lectures)" }),
-      el("p", { text: "Filter by difficulty or operating system, then open any module to read lectures and take the quiz." }),
+      el("h2", { text: "Course Modules (" + MODULES.length + " Modules, " + MODULES.reduce(function (n, m) { return n + m.lectures.length; }, 0) + " Lectures)" }),
+      el("p", { text: "Filter by level or course (including the Linux Course and the Mac Course) or by operating system, then open any module to read lectures and take the quiz." }),
       (function () {
         var bar = el("div", { class: "filter-bar" });
         var lvlSel = el("select", { "aria-label": "Filter by level" }, [
@@ -359,6 +359,7 @@
           el("option", { value: "all", text: "All Platforms" }),
           el("option", { value: "Windows", text: "Windows" }),
           el("option", { value: "Linux / Sona", text: "Linux & Sona OS" }),
+          el("option", { value: "Mac", text: "Mac" }),
           el("option", { value: "Cross-Platform", text: "Cross-Platform" })
         ]);
         platSel.value = state.platformFilter;
@@ -548,14 +549,15 @@
     card.appendChild(ul);
 
     if (lec.commands && lec.commands.length) {
-      card.appendChild(el("h3", { text: "Windows, Linux, and Sona Commands" }));
+      var hasMac = lec.commands.some(function (c) { return !!c.mac; });
+      card.appendChild(el("h3", { text: hasMac ? "Windows, Linux, Sona, and Mac Commands" : "Windows, Linux, and Sona Commands" }));
       lec.commands.forEach(function (cmd) {
         var box = el("div", { class: "code-box" }, [
           el("div", { html: "<strong>" + escapeHtml(cmd.label) + "</strong>" }),
           el("div", { text: "Windows: " + cmd.windows }),
           el("div", { text: "Linux: " + cmd.linux }),
           el("div", { text: "Sona OS: " + cmd.sona })
-        ]);
+        ].concat(cmd.mac ? [el("div", { text: "Mac: " + cmd.mac })] : []));
         card.appendChild(box);
       });
     }
@@ -1081,7 +1083,7 @@
     ]));
 
     var certCard = el("section", { class: "card" }, [
-      el("span", { class: p.certificateUnlocked ? "badge done" : "badge", text: p.certificateUnlocked ? "Unlocked" : "Pass all 12 modules OR 80%+ progress + 80%+ IT Exam" }),
+      el("span", { class: p.certificateUnlocked ? "badge done" : "badge", text: p.certificateUnlocked ? "Unlocked" : "Pass all " + MODULES.length + " modules OR 80%+ progress + 80%+ IT Exam" }),
       el("h3", { text: p.certificateUnlocked ? "Certificate of Completion — " + (state.learnerName || "Graduate") : "Certificate Locked" }),
       el("p", { text: p.certificateUnlocked ? "Congratulations! " + (state.learnerName || "You") + " mastered Basic-to-Advanced Windows, Linux (Sona OS), and IT Administration in Sona Computer Academy." : "Keep finishing lectures, Command Lab exercises, and module quizzes to unlock your completion certificate." }),
       el("label", { text: "Name on Certificate:" }),

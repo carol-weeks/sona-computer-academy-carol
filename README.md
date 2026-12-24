@@ -4,16 +4,18 @@ An accessible, offline-first basic-to-advanced computer and IT course covering *
 
 ## Features
 
-- **14 Structured Modules & 42 Full Lectures** across 4 levels:
+- **20 Structured Modules & 60 Full Lectures** across 4 levels and 2 full courses:
   - Level 1: Basic Foundations (Computer Basics, Running Windows, Running Linux & Sona OS, Everyday Digital Mindset)
   - Level 2: Windows & Linux Bridge (Side-by-Side Transition, Windows CMD & PowerShell, Linux & Sona Bash Terminal)
   - Level 3: System Admin & Networking (Networking, Storage & Backups, Security & Firewalls)
   - Level 4: Advanced IT & Support (Services & Logs, Virtualization / Waydroid / Android ADB, Real-World IT Troubleshooting, IT Professional Mindset & AI-Assisted Diagnostics)
-- **120 Graded Questions** (84 module quiz questions + 36 IT certification-style questions across 6 IT domains) with detailed explanations.
+  - **Linux Course** (new in 1.2.0): Getting Started with Linux (kernel and distributions, the folder tree, Orca, Linda, Speakup and BRLTTY), Packages, Users and Permissions (apt, dnf, pacman, Flatpak, Nix, sudo, chmod), Services, Scripts and Troubleshooting (systemd, Bash scripts, logs, disk and network)
+  - **Mac Course** (new in 1.2.0): Getting Started with the Mac (Finder, Spotlight, VoiceOver, System Settings), Files, Terminal and Homebrew (zsh, open, pbcopy, brew), Backups, Security and Mac Support (Time Machine, FileVault, Gatekeeper, Activity Monitor, Safe Mode, Recovery). Every command in both courses also shows the Mac version.
+- **156 Graded Questions** (120 module quiz questions + 36 IT certification-style questions across 6 IT domains) with detailed explanations.
 - **Interactive Learning Tools**:
   - **Windows to Linux & Sona Translator**: 32 side-by-side task comparisons showing exact Windows, standard Linux, and Sona OS steps.
   - **Command Lab**: 16 interactive Windows and Linux/Sona terminal challenges supporting both typed commands and accessible multiple-choice answers.
-  - **Study Flashcards**: 36 flashcards grouped into 7 decks with spoken Read Aloud support.
+  - **Study Flashcards**: 44 flashcards grouped into 9 decks with spoken Read Aloud support.
 - **Sign In and Save Progress** (new in 1.1.0): every learner on a computer or phone has a name, an optional password, and their own saved progress. Progress saves by itself after every lecture, quiz, lab and flashcard deck, and there is also a Save Progress Now button (Ctrl+S on Linux). A guest who makes a learner keeps what they already finished. Backups move progress to another device: a backup file on Linux, Windows and the web, and a backup code to copy and paste on Android. Loading a backup never removes anything you already finished. Passwords are stored only as a salted SHA-256 fingerprint. Progress from version 1.0 becomes a learner with no password.
 - **Congratulatory Audio Feedback**: Synthesized musical feedback for right answers, task completions, passing modules, and finishing the entire course.
 - **Dual Blind & Sighted Design**:

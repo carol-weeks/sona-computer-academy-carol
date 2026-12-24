@@ -16,7 +16,7 @@ try {
   Gst = null;
 }
 
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const ACCOUNT_PAGE = 7;
 const APP_ID = "org.sona.ComputerAcademy";
 const NAME = "Sona Computer Academy";
@@ -279,6 +279,14 @@ class AcademyWin {
     check(saved.indexOf('"pw"') === -1 && JSON.parse(saved).learners.Carol.hash.length === 64, "password stored only as a fingerprint");
     const again = loadState();
     check(again.current === "Josh" && Object.keys(again.learners).length === 2, "saved file loads again");
+    for (const [courseId, word] of [["linux-course", "Linux Course"], ["mac-course", "Mac Course"]]) {
+      this.levelCombo.set_active_id(courseId);
+      const rows = this.modList.get_children();
+      check(rows.length === 3 && rows.every(r => r._mod.title.indexOf(word) === 0), word + " lists its 3 modules");
+    }
+    this.selectModule(NS.getModule("mac-course-start"), 1);
+    check(this.activeReadText.indexOf("VoiceOver") !== -1 && this.activeReadText.indexOf("  Mac:     Command+F5") !== -1, "Mac lecture shows Mac commands");
+    this.levelCombo.set_active_id("all");
     print("SELFTEST " + (out.some(l => l.startsWith("FAIL")) ? "FAILED" : "PASSED") + "\n" + out.join("\n"));
     this.quit();
   }
@@ -412,7 +420,7 @@ class AcademyWin {
     left.set_size_request(330, -1);
 
     this.levelCombo = new Gtk.ComboBoxText();
-    this.levelCombo.append("all", "All Levels (12 Modules)");
+    this.levelCombo.append("all", `All Levels and Courses (${NS.MODULES.length} Modules)`);
     for (const l of NS.LEVELS) this.levelCombo.append(l.id, l.name);
     this.levelCombo.set_active(0);
     accName(this.levelCombo, "Filter course level", null);
@@ -511,9 +519,10 @@ class AcademyWin {
     let text = `${lec.title} (${lec.duration})\nPlatform: ${mod.platform}\n\n${lec.body}\n\nKEY TAKEAWAYS:\n`;
     for (const tk of lec.takeaways) text += `• ${tk}\n`;
     if (lec.commands && lec.commands.length) {
-      text += `\nCOMMANDS (WINDOWS / LINUX / SONA OS):\n`;
+      const hasMac = lec.commands.some(c => c.mac);
+      text += hasMac ? `\nCOMMANDS (WINDOWS / LINUX / SONA OS / MAC):\n` : `\nCOMMANDS (WINDOWS / LINUX / SONA OS):\n`;
       for (const c of lec.commands) {
-        text += `- ${c.label}\n  Windows: ${c.windows}\n  Linux:   ${c.linux}\n  Sona OS: ${c.sona}\n`;
+        text += `- ${c.label}\n  Windows: ${c.windows}\n  Linux:   ${c.linux}\n  Sona OS: ${c.sona}\n` + (c.mac ? `  Mac:     ${c.mac}\n` : "");
       }
     }
     this.lecTextView.get_buffer().set_text(text, -1);

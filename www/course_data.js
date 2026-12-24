@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Full curriculum for Sona Computer Academy:
-// 12 modules, 36 lectures, 72 module quiz questions, 30 IT exam questions,
-// 28 Windows-to-Linux/Sona translator items, 16 Command Lab tasks, and 32 flashcards.
+// 20 modules (including the Linux Course and the Mac Course), 60 lectures,
+// 120 module quiz questions, 36 IT exam questions, 32 translator items,
+// 16 Command Lab tasks, and 44 flashcards.
 
 var LEVELS = [
   { id: "basic", name: "Level 1: Basic Foundations", summary: "Hardware, running Windows, and running Linux & Sona OS from scratch." },
@@ -1033,6 +1034,407 @@ FLASHCARDS.push(
   { id: "fc-34", deck: "IT Mindset & AI", front: "AI Safety Red Flags", back: "Never run unverified destructive commands (rm -rf /, dd, format, chmod 777) or paste passwords/keystores into public clouds." },
   { id: "fc-35", deck: "IT Mindset & AI", front: "Beginner Calm Habit: Ctrl+Z & Escape", back: "Control+Z undoes edits/moves; Escape backs out of dialogs safely when unsure." },
   { id: "fc-36", deck: "IT Mindset & AI", front: "Verify After Fixing", back: "Never call an IT fix complete until you run tests or inspect logs after the final edit and observe success." }
+);
+
+// ---- Linux Course and Mac Course (added in 1.2.0) ----
+// Two full courses of their own: 6 modules, 18 lectures, 36 quiz questions,
+// and 8 flashcards. Commands in these lessons also carry a "mac" field.
+
+LEVELS.push(
+  { id: "linux-course", name: "Linux Course: From First Steps to Admin", summary: "A full Linux course for any distribution: the folder tree, screen readers, packages, users, permissions, services, scripts, and troubleshooting." },
+  { id: "mac-course", name: "Mac Course: From First Steps to Support", summary: "A full Mac course: VoiceOver, Finder, System Settings, Terminal, Homebrew, Time Machine, security, and fixing problems." }
+);
+
+MODULES.push(
+  {
+    id: "linux-course-start",
+    number: 15,
+    level: "linux-course",
+    platform: "Linux / Sona",
+    title: "Linux Course 1: Getting Started with Linux",
+    summary: "What Linux is, how distributions differ, the Linux folder tree, and the screen readers and keys that make Linux accessible.",
+    lectures: [
+      {
+        id: "linux-course-start-1",
+        title: "The Kernel, Distributions, and Where Sona Fits",
+        duration: "6 min",
+        body: "Linux is really the name of the kernel, the core program that talks to the processor, memory, drives, and sound card. A distribution, or distro, wraps that kernel with a desktop, a package manager, and ready-made settings. Popular families are Debian and Ubuntu (which use apt), Fedora (dnf), Arch (pacman), and openSUSE (zypper). Sona OS is built on NixOS, which describes the whole system in configuration files and can roll back to an earlier version at boot.\n\nBecause every distro shares the same kernel and most of the same tools, skills you learn on one carry over to the others. Commands like ls, cd, grep, and systemctl work almost everywhere. What changes most between distros is how you install software and where some settings live. To find out which distro and kernel a computer is running, read /etc/os-release and run uname -r. Both print plain text that a screen reader reads easily.",
+        takeaways: [
+          "Linux is the kernel; a distribution adds a desktop, a package manager, and default settings.",
+          "Debian and Ubuntu use apt, Fedora uses dnf, Arch uses pacman, and Sona (NixOS) uses Nix.",
+          "cat /etc/os-release names the distro and uname -r shows the kernel version."
+        ],
+        commands: [
+          { label: "Show the system name and version", windows: "winver (or systeminfo)", linux: "cat /etc/os-release", sona: "cat /etc/os-release", mac: "sw_vers" },
+          { label: "Show the kernel version", windows: "ver", linux: "uname -r", sona: "uname -r", mac: "uname -r" }
+        ]
+      },
+      {
+        id: "linux-course-start-2",
+        title: "The Linux Folder Tree: /, /home, /etc, /var, and /dev",
+        duration: "6 min",
+        body: "Linux has no drive letters. Everything hangs from one root folder written as a single slash. Your own files live in /home/yourname, which the shell also calls ~ (tilde). System settings are plain text files in /etc. Logs and changing data live in /var, with many logs under /var/log. Programs usually live in /usr/bin, temporary files go in /tmp, and USB drives appear under /media or /run/media when they are plugged in.\n\nSome folders are not real files at all. /dev holds devices, such as /dev/sda for the first drive. /proc and /sys are windows into the running kernel: cat /proc/cpuinfo describes the processor. Sona keeps its programs in /nix/store and links the active ones from /run/current-system/sw/bin, but your home folder and /etc work the same way as on other distros. When you are lost, pwd tells you where you are and cd ~ takes you home.",
+        takeaways: [
+          "One tree starts at / ; your files are in /home/yourname, also written as ~.",
+          "/etc holds system settings, /var/log holds logs, /dev holds devices, and /tmp holds temporary files.",
+          "Sona stores programs in /nix/store, but home folders and /etc work like other distros."
+        ],
+        commands: [
+          { label: "Show where you are", windows: "cd (CMD) | pwd (PowerShell)", linux: "pwd", sona: "pwd", mac: "pwd" },
+          { label: "List drives and partitions", windows: "Get-Volume", linux: "lsblk", sona: "lsblk", mac: "diskutil list" }
+        ]
+      },
+      {
+        id: "linux-course-start-3",
+        title: "Accessible Linux: Orca, Linda, Speakup, and BRLTTY",
+        duration: "6 min",
+        body: "Linux has several screen readers. On GNOME and many other desktops, Orca reads graphical apps, and Super+Alt+S turns it on and off. Orca uses Insert as its modifier key on the desktop layout, or Caps Lock on the laptop layout, and Orca+Space opens its preferences. Sona OS includes Linda, which starts by itself when you log in and uses navigation keys familiar to NVDA users on Windows.\n\nOutside the desktop, Speakup reads the text console, and BRLTTY drives refreshable braille displays in the console. All of them send speech through Speech Dispatcher, so spd-say \"hello\" is a quick way to test that speech works at all. Graphical apps report their buttons and labels over the accessibility bus, called AT-SPI. If apps are silent but spd-say talks, the problem is usually the screen reader or the accessibility bus, not the sound card.",
+        takeaways: [
+          "Orca is the common desktop screen reader; Super+Alt+S toggles it on GNOME.",
+          "Linda starts on Sona at login; Speakup reads the console and BRLTTY drives braille displays.",
+          "spd-say \"hello\" tests Speech Dispatcher separately from the screen reader."
+        ],
+        commands: [
+          { label: "Test the speech engine", windows: "NVDA Speech Viewer / Narrator", linux: "spd-say \"hello\"", sona: "spd-say \"hello\"", mac: "say \"hello\"" },
+          { label: "Turn the screen reader on or off", windows: "Ctrl+Win+Enter (Narrator)", linux: "Super+Alt+S (Orca on GNOME)", sona: "Linda starts at login (check with sona-reader)", mac: "Command+F5 (VoiceOver)" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "lc1-q1", q: "What does the word Linux name, strictly speaking?", choices: ["A web browser", "The kernel at the core of the system", "A brand of laptop", "A file format"], answer: 1, explain: "Linux is the kernel; distributions add the desktop, tools, and package manager." },
+      { id: "lc1-q2", q: "Which package manager do Debian and Ubuntu use?", choices: ["pacman", "dnf", "apt", "brew"], answer: 2, explain: "Debian, Ubuntu, and their relatives install packages with apt." },
+      { id: "lc1-q3", q: "Which file names the distribution and its version?", choices: ["/etc/os-release", "/tmp/version.txt", "C:\\Windows\\win.ini", "/dev/sda"], answer: 0, explain: "cat /etc/os-release prints the distro name, version, and ID." },
+      { id: "lc1-q4", q: "Where do Linux system settings files usually live?", choices: ["/home", "/etc", "/tmp", "/media"], answer: 1, explain: "/etc holds system-wide configuration as plain text files." },
+      { id: "lc1-q5", q: "Which key combination turns Orca on and off on the GNOME desktop?", choices: ["Ctrl+Alt+Delete", "Super+Alt+S", "Alt+F4", "Command+F5"], answer: 1, explain: "Super+Alt+S toggles Orca in GNOME." },
+      { id: "lc1-q6", q: "Apps are silent, but spd-say \"hello\" speaks. Where is the problem most likely?", choices: ["The sound card is broken", "The screen reader or the accessibility bus", "The keyboard", "The Wi-Fi"], answer: 1, explain: "spd-say proves speech and sound work, so look at the screen reader and AT-SPI." }
+    ]
+  },
+  {
+    id: "linux-course-admin",
+    number: 16,
+    level: "linux-course",
+    platform: "Linux / Sona",
+    title: "Linux Course 2: Packages, Users, and Permissions",
+    summary: "Install software on any distro, manage users and groups with sudo, and read and change file permissions safely.",
+    lectures: [
+      {
+        id: "linux-course-admin-1",
+        title: "Package Managers on Every Distro (apt, dnf, pacman, Flatpak, Nix)",
+        duration: "7 min",
+        body: "A package manager downloads software from a trusted repository, checks its signature, installs everything it needs, and keeps it updated. On Debian and Ubuntu you run sudo apt update and then sudo apt install followed by the package name. Fedora uses sudo dnf install, and Arch uses sudo pacman -S. To search, use apt search, dnf search, or pacman -Ss. Flatpak works on most distros and installs desktop apps from Flathub in their own sandbox.\n\nSona does things the Nix way. nix search nixpkgs followed by a word finds packages, nix profile add installs one just for you, and Sona Manager adds apps without typing. System-wide packages are written into the configuration in /etc/nixos, and sona update applies them, creating a new boot entry you can go back to. Whatever the distro, avoid downloading random install scripts from websites when a package exists: the package manager keeps updates and removal clean.",
+        takeaways: [
+          "apt (Debian, Ubuntu), dnf (Fedora), and pacman (Arch) install signed packages from repositories.",
+          "Flatpak installs sandboxed desktop apps from Flathub on most distros.",
+          "On Sona, nix profile add or Sona Manager installs apps, and sona update applies system changes."
+        ],
+        commands: [
+          { label: "Search for a program", windows: "winget search vlc", linux: "apt search vlc (dnf search vlc / pacman -Ss vlc)", sona: "nix search nixpkgs vlc", mac: "brew search vlc" },
+          { label: "Install a program", windows: "winget install VideoLAN.VLC", linux: "sudo apt install vlc", sona: "nix profile add nixpkgs#vlc", mac: "brew install --cask vlc" }
+        ]
+      },
+      {
+        id: "linux-course-admin-2",
+        title: "Users, Groups, and sudo",
+        duration: "6 min",
+        body: "Linux is a multi-user system. Every file and process belongs to a user, and users belong to groups that grant extra rights, such as the audio group or the wheel or sudo group that may run administrator commands. whoami prints your user name, id shows your user number and every group you belong to, and groups lists just the group names.\n\nThe all-powerful account is root. Instead of logging in as root, you put sudo in front of one command, type your own password, and only that command runs with full rights. On Debian-style systems a new user is made with sudo adduser, and sudo usermod -aG followed by a group and a user name adds someone to a group; the -a matters, because without it the user is removed from their other groups. Group changes take effect at the next login. On Sona, users and their groups are declared in the configuration in /etc/nixos instead.",
+        takeaways: [
+          "whoami, id, and groups show who you are and which groups you belong to.",
+          "Use sudo for single commands instead of logging in as root.",
+          "usermod -aG adds a group; leaving out -a removes the user's other groups."
+        ],
+        commands: [
+          { label: "Show your user and groups", windows: "whoami /groups", linux: "id", sona: "id", mac: "id" },
+          { label: "Run one command as administrator", windows: "Run as Administrator (UAC)", linux: "sudo <command>", sona: "sudo <command>", mac: "sudo <command>" }
+        ]
+      },
+      {
+        id: "linux-course-admin-3",
+        title: "Permissions and Ownership: rwx, chmod, and chown",
+        duration: "7 min",
+        body: "Every file has an owner, a group, and three sets of permissions: one for the owner, one for the group, and one for everyone else. Each set can allow r (read), w (write), and x (execute, or enter for folders). ls -l shows them as a string like -rwxr-xr-x. Read it in groups of three: the owner may read, write, and run; the group and others may read and run.\n\nchmod changes permissions. chmod u+x script.sh lets the owner run a script. Numbers are a shortcut where read is 4, write is 2, and execute is 1, added together for each set: chmod 755 means rwx for the owner and r-x for the rest, and chmod 600 keeps a private file readable only by you. chown changes the owner, as in sudo chown josh:josh file.txt. Never use chmod 777 to make an error go away: it lets every user and program change the file, which is a security hole.",
+        takeaways: [
+          "Permissions come in three sets (owner, group, others), each with read, write, and execute.",
+          "In number form read is 4, write is 2, execute is 1: 755 for programs, 644 for normal files, 600 for private files.",
+          "chown changes the owner; chmod 777 is almost never the right fix."
+        ],
+        commands: [
+          { label: "Show permissions of files", windows: "icacls file.txt", linux: "ls -l", sona: "ls -l", mac: "ls -l" },
+          { label: "Make a script runnable", windows: "(Windows runs .ps1 by policy: Set-ExecutionPolicy RemoteSigned -Scope CurrentUser)", linux: "chmod u+x script.sh", sona: "chmod u+x script.sh", mac: "chmod u+x script.sh" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "lc2-q1", q: "Which command installs a package on Fedora?", choices: ["sudo dnf install name", "sudo pacman -S name", "winget install name", "brew install name"], answer: 0, explain: "Fedora uses dnf; Arch uses pacman -S." },
+      { id: "lc2-q2", q: "Which tool installs sandboxed desktop apps from Flathub on most distros?", choices: ["Flatpak", "regedit", "diskpart", "Time Machine"], answer: 0, explain: "Flatpak installs desktop apps from Flathub in their own sandbox." },
+      { id: "lc2-q3", q: "Why should you use sudo instead of logging in as root?", choices: ["sudo is faster", "Only the one command gets full rights, and you stay a normal user otherwise", "root cannot install packages", "sudo turns off the firewall"], answer: 1, explain: "Least privilege: elevate single commands only when needed." },
+      { id: "lc2-q4", q: "What happens if you run usermod -G audio josh without -a?", choices: ["Nothing", "Josh is removed from his other extra groups", "Josh is deleted", "The audio group is deleted"], answer: 1, explain: "Without -a, usermod replaces the user's group list instead of adding to it." },
+      { id: "lc2-q5", q: "What does chmod 755 give?", choices: ["Everyone can write", "Owner read, write, execute; group and others read and execute", "Only others can read", "Nobody can read"], answer: 1, explain: "7 = 4+2+1 (rwx) for the owner, 5 = 4+1 (r-x) for group and others." },
+      { id: "lc2-q6", q: "A script fails with 'Permission denied'. What is the safe fix?", choices: ["chmod 777 /", "chmod u+x script.sh", "Delete the script", "Reboot"], answer: 1, explain: "Add only the execute bit for the owner; 777 opens the file to everyone." }
+    ]
+  },
+  {
+    id: "linux-course-power",
+    number: 17,
+    level: "linux-course",
+    platform: "Linux / Sona",
+    title: "Linux Course 3: Services, Scripts, and Troubleshooting",
+    summary: "Control systemd services and timers, write safe Bash scripts, and track down problems with logs, disk, and network tools.",
+    lectures: [
+      {
+        id: "linux-course-power-1",
+        title: "systemd: Services, Timers, and Startup",
+        duration: "7 min",
+        body: "Almost every modern distro, Sona included, starts and watches background programs with systemd. Each background program is a unit, such as NetworkManager.service or bluetooth.service. systemctl status followed by a name tells you whether it is running and shows its last log lines. sudo systemctl restart restarts it, and sudo systemctl enable --now both starts it and starts it again at every boot. systemctl --failed lists units that crashed.\n\nThings that belong to your login, like PipeWire sound or Speech Dispatcher, run as user units: add --user and leave out sudo, as in systemctl --user status pipewire. systemd timers replace many old cron jobs; systemctl list-timers shows when each one runs next. On Sona, services are switched on in /etc/nixos rather than by enable, so a rebuild keeps them the way you declared them. Always read status before restarting anything that your screen reader or sound depends on.",
+        takeaways: [
+          "systemctl status, restart, and enable --now control services; systemctl --failed lists crashed units.",
+          "Login services such as PipeWire use systemctl --user without sudo.",
+          "systemctl list-timers shows scheduled jobs; on Sona, services are declared in /etc/nixos."
+        ],
+        commands: [
+          { label: "Check a service", windows: "Get-Service Spooler", linux: "systemctl status bluetooth", sona: "systemctl status bluetooth", mac: "launchctl list | grep -i bluetooth" },
+          { label: "List failed services", windows: "Get-Service | Where-Object Status -eq 'Stopped'", linux: "systemctl --failed", sona: "systemctl --failed", mac: "launchctl list (non-zero status column)" }
+        ]
+      },
+      {
+        id: "linux-course-power-2",
+        title: "Your First Bash Scripts",
+        duration: "7 min",
+        body: "A script is a text file of commands that run in order. Start it with the line #!/usr/bin/env bash so the system knows which shell to use, and add set -euo pipefail on the next line so the script stops at the first error instead of carrying on and doing damage. Save it, run chmod u+x on it, and start it with ./ followed by its name.\n\nVariables hold text: name=\"Josh\" (with no spaces around the equals sign), then use it as \"$name\". Always put variables in double quotes so file names with spaces work. $1 is the first word typed after the script name. An if test looks like if [ -f notes.txt ]; then echo found; fi, and a loop looks like for f in *.txt; do echo \"$f\"; done. Every command returns an exit code, where 0 means success; echo $? shows the last one. Test scripts on copies of your files first, and never put passwords inside them.",
+        takeaways: [
+          "Begin scripts with #!/usr/bin/env bash and set -euo pipefail, then chmod u+x and run with ./name.",
+          "Quote variables as \"$name\"; $1 is the first argument and $? the last exit code (0 means success).",
+          "Test on copies first and keep passwords out of scripts."
+        ],
+        commands: [
+          { label: "Run a script in the current folder", windows: ".\\backup.ps1", linux: "./backup.sh", sona: "./backup.sh", mac: "./backup.sh" },
+          { label: "Show the last exit code", windows: "$LASTEXITCODE (PowerShell)", linux: "echo $?", sona: "echo $?", mac: "echo $?" }
+        ]
+      },
+      {
+        id: "linux-course-power-3",
+        title: "Troubleshooting Linux: Logs, Disk, Memory, and Network",
+        duration: "7 min",
+        body: "Good troubleshooting starts with evidence. journalctl -b -p err lists only errors since this boot, and journalctl -u followed by a service name shows one service's story. dmesg (or journalctl -k) holds kernel and driver messages, which is where unplugged drives and failing hardware show up. If the computer restarted by surprise, journalctl -b -1 shows the boot before.\n\nA full disk breaks updates and saving, so check df -h, then find what is big with du -sh * | sort -h inside a folder. free -h shows memory, and top or htop lists the busiest processes. For the network, work from the bottom up: ip a shows addresses, ip route shows the gateway, ping 1.1.1.1 tests the internet without DNS, ping example.com tests DNS too, and ss -tulpn lists programs listening on ports. nmcli device wifi list shows Wi-Fi networks. Change one thing at a time and write down what you did.",
+        takeaways: [
+          "journalctl -b -p err, journalctl -u NAME, and dmesg show errors with evidence.",
+          "df -h and du -sh * | sort -h find full disks; free -h and top find memory and CPU hogs.",
+          "Test the network from the bottom up: ip a, ip route, ping an IP, then ping a name."
+        ],
+        commands: [
+          { label: "Show errors since boot", windows: "Get-WinEvent -LogName System -MaxEvents 30", linux: "journalctl -b -p err", sona: "journalctl -b -p err", mac: "log show --last 1h --predicate 'messageType == error'" },
+          { label: "Find what fills the disk", windows: "Get-ChildItem | Sort-Object Length -Descending", linux: "du -sh * | sort -h", sona: "du -sh * | sort -h", mac: "du -sh * | sort -h" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "lc3-q1", q: "Which command starts a service now and at every boot on most distros?", choices: ["sudo systemctl enable --now name", "systemctl list-timers", "ls -l", "sudo reboot"], answer: 0, explain: "enable --now both starts the unit and enables it for future boots." },
+      { id: "lc3-q2", q: "How do you check PipeWire, which runs as part of your login?", choices: ["sudo systemctl status pipewire", "systemctl --user status pipewire", "pacman -Ss pipewire", "chmod pipewire"], answer: 1, explain: "Login services are user units: add --user and leave out sudo." },
+      { id: "lc3-q3", q: "What does set -euo pipefail do near the top of a script?", choices: ["Makes it run faster", "Stops the script at the first error or unset variable", "Hides all output", "Gives it root rights"], answer: 1, explain: "It makes Bash stop on errors, unset variables, and failed pipes." },
+      { id: "lc3-q4", q: "Why should variables be written as \"$name\" in double quotes?", choices: ["It looks nicer", "So values with spaces stay as one piece", "Bash requires it for numbers", "It encrypts the value"], answer: 1, explain: "Unquoted variables split on spaces, breaking file names like 'My Notes.txt'." },
+      { id: "lc3-q5", q: "The computer rebooted by surprise. Which command shows the boot before this one?", choices: ["journalctl -b -1", "df -h", "ip a", "whoami"], answer: 0, explain: "journalctl -b -1 shows logs from the previous boot." },
+      { id: "lc3-q6", q: "ping 1.1.1.1 works but ping example.com fails. What is most likely broken?", choices: ["The network cable", "DNS name lookup", "The monitor", "The keyboard"], answer: 1, explain: "Reaching an IP but not a name points to DNS." }
+    ]
+  },
+  {
+    id: "mac-course-start",
+    number: 18,
+    level: "mac-course",
+    platform: "Mac",
+    title: "Mac Course 1: Getting Started with the Mac",
+    summary: "Find your way around macOS with the keyboard, use VoiceOver, and manage settings, apps, and updates.",
+    lectures: [
+      {
+        id: "mac-course-start-1",
+        title: "The Mac Desktop: Finder, Dock, Menu Bar, and Spotlight",
+        duration: "6 min",
+        body: "A Mac keyboard has Command, Option, and Control keys. Command does most of what Control does on Windows and Linux: Command+C copies, Command+V pastes, Command+Z undoes, Command+W closes a window, and Command+Q quits the whole app, because on a Mac closing the last window often leaves the app running. Command+Tab switches apps, and Command+Option+Escape opens Force Quit.\n\nThe menu bar for the active app is always along the top of the screen, not inside each window. The Dock holds favorite and running apps. Finder is the file manager and is always running. The quickest way to open anything is Spotlight: press Command+Space, type a few letters of an app, file, or setting, and press Return. With keyboard navigation turned on in System Settings, Keyboard, Tab moves between all controls, Control+F2 moves to the menu bar, and Control+F3 moves to the Dock.",
+        takeaways: [
+          "Command replaces Control for most shortcuts; Command+Q quits an app, Command+W closes a window.",
+          "Command+Space opens Spotlight to launch apps, files, and settings by name.",
+          "Turn on keyboard navigation in System Settings, Keyboard, so Tab reaches every control."
+        ],
+        commands: [
+          { label: "Search and open anything", windows: "Win key, then type", linux: "Super key, then type", sona: "Sona Menu, then type", mac: "Command+Space (Spotlight)" },
+          { label: "Close a frozen app", windows: "Ctrl+Shift+Esc (Task Manager)", linux: "kill <PID> (from ps or top)", sona: "kill <PID> (from ps or top)", mac: "Command+Option+Escape (Force Quit)" }
+        ]
+      },
+      {
+        id: "mac-course-start-2",
+        title: "VoiceOver: The Mac Screen Reader",
+        duration: "7 min",
+        body: "VoiceOver is built into every Mac. Command+F5 turns it on and off; on Macs with Touch ID you can also hold Command and press the Touch ID button three times. VoiceOver commands use the VO keys, Control and Option held together (you can also choose Caps Lock). VO+Right Arrow and VO+Left Arrow move to the next and previous item, VO+Space presses a button, and VO+Shift+Down Arrow interacts with a group, such as a table or web area, while VO+Shift+Up Arrow stops interacting.\n\nThe Rotor, opened with VO+U, lists headings, links, form controls, and windows so you can jump straight to one with the arrow keys. VO+H opens the Help menu, and VO+K starts keyboard help so you can press keys and hear what they do. VoiceOver Utility, opened with VO+F8, changes voices, speaking rate, verbosity, and braille displays. People coming from NVDA or Linda will find the ideas familiar, even though the keys are different.",
+        takeaways: [
+          "Command+F5 turns VoiceOver on and off; the VO keys are Control+Option (or Caps Lock).",
+          "VO+arrows move, VO+Space activates, VO+Shift+Down Arrow interacts with a group.",
+          "VO+U opens the Rotor, VO+H the Help menu, and VO+F8 VoiceOver Utility."
+        ],
+        commands: [
+          { label: "Turn the screen reader on or off", windows: "Ctrl+Win+Enter (Narrator)", linux: "Super+Alt+S (Orca on GNOME)", sona: "Linda starts at login (check with sona-reader)", mac: "Command+F5" },
+          { label: "List headings and links on a page", windows: "NVDA+F7 (NVDA Elements List)", linux: "Alt+Shift+H (Orca headings list)", sona: "H and K move by heading and link (NVDA-style browse keys in Linda)", mac: "VO+U (Rotor)" }
+        ]
+      },
+      {
+        id: "mac-course-start-3",
+        title: "System Settings, Apps, and Software Updates",
+        duration: "6 min",
+        body: "System Settings, opened from the Apple menu or with Spotlight, holds every Mac setting. Older Macs call it System Preferences. Accessibility has its own section with VoiceOver, Zoom, Display options like increased contrast and reduced motion, and Spoken Content. Pressing Option+Command+F5 opens the Accessibility Shortcuts panel from anywhere.\n\nApps come from the App Store, which checks and updates them, or from developers' websites as disk images (.dmg files) that you open and drag into the Applications folder. To remove most apps, move them from Applications to the Trash. macOS updates are in System Settings, General, Software Update. In Terminal, softwareupdate --list shows waiting updates and sudo softwareupdate --install --all installs them. Before any big update, make a Time Machine backup and plug in the power adapter. On Linux and Sona the matching jobs are your package manager and sona update.",
+        takeaways: [
+          "System Settings (System Preferences on older Macs) has an Accessibility section; Option+Command+F5 opens shortcuts.",
+          "Apps install from the App Store or by dragging from a .dmg into Applications.",
+          "Software Update lives in System Settings, General, or in Terminal with softwareupdate --list."
+        ],
+        commands: [
+          { label: "List waiting system updates", windows: "Settings -> Windows Update", linux: "apt list --upgradable", sona: "sona update (applies the newest Sona)", mac: "softwareupdate --list" },
+          { label: "Show computer hardware details", windows: "systeminfo", linux: "lscpu && free -h", sona: "lscpu && free -h", mac: "system_profiler SPHardwareDataType" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "mc1-q1", q: "On a Mac, which shortcut quits the whole app, not just the window?", choices: ["Command+W", "Command+Q", "Control+Q", "Alt+F4"], answer: 1, explain: "Command+Q quits; Command+W only closes the current window." },
+      { id: "mc1-q2", q: "Which shortcut opens Spotlight search?", choices: ["Command+Space", "Control+Escape", "Command+F5", "Option+Tab"], answer: 0, explain: "Command+Space opens Spotlight for apps, files, and settings." },
+      { id: "mc1-q3", q: "Which shortcut turns VoiceOver on and off?", choices: ["Command+F5", "Ctrl+Win+Enter", "Super+Alt+S", "Command+Tab"], answer: 0, explain: "Command+F5 toggles VoiceOver." },
+      { id: "mc1-q4", q: "Which keys make up the VoiceOver (VO) modifier by default?", choices: ["Shift+Command", "Control+Option", "Command+Tab", "Fn+Shift"], answer: 1, explain: "VO is Control+Option held together (Caps Lock can be chosen too)." },
+      { id: "mc1-q5", q: "What does the VoiceOver Rotor (VO+U) do?", choices: ["Rotates the screen", "Lists headings, links, controls, and windows to jump to", "Restarts the Mac", "Changes the wallpaper"], answer: 1, explain: "The Rotor lets you pick a list of headings, links, and more, then jump with arrows." },
+      { id: "mc1-q6", q: "Which Terminal command lists waiting macOS updates?", choices: ["sudo apt upgrade", "softwareupdate --list", "winget upgrade", "brew doctor"], answer: 1, explain: "softwareupdate --list shows available macOS updates." }
+    ]
+  },
+  {
+    id: "mac-course-files",
+    number: 19,
+    level: "mac-course",
+    platform: "Mac",
+    title: "Mac Course 2: Files, Terminal, and Homebrew",
+    summary: "Manage files in Finder, learn the Mac folder layout, use Terminal and zsh, and install tools with Homebrew.",
+    lectures: [
+      {
+        id: "mac-course-files-1",
+        title: "Finder, Folders, and the Mac File System",
+        duration: "6 min",
+        body: "macOS is built on a Unix core, so like Linux it has one folder tree starting at / with no drive letters. Your files are in /Users/yourname, also written as ~, with Desktop, Documents, and Downloads inside. Apps live in /Applications. Your app settings are in ~/Library, which Finder hides. Other drives and USB sticks appear under /Volumes. Modern Macs format their drives with APFS.\n\nIn Finder, Command+Shift+H opens your home folder, Command+Shift+A opens Applications, and Command+Shift+G opens Go to Folder, where you can type any path. Command+Down Arrow opens the selected item, Command+Up Arrow goes to the parent folder, Return renames, and Command+Delete moves an item to the Trash. Command+Shift+Period shows or hides hidden files. Command+I opens Get Info with size, kind, and permissions. Because the tree is Unix-style, paths you learned on Linux and Sona look very similar on a Mac.",
+        takeaways: [
+          "One tree from / : home is /Users/yourname (~), apps in /Applications, other drives in /Volumes.",
+          "Command+Shift+G goes to any path; Command+Down Arrow opens and Command+Up Arrow goes up.",
+          "Return renames, Command+Delete moves to Trash, Command+Shift+Period shows hidden files."
+        ],
+        commands: [
+          { label: "Open the current folder in the file manager", windows: "explorer .", linux: "xdg-open .", sona: "xdg-open .", mac: "open ." },
+          { label: "List all files including hidden", windows: "dir /a", linux: "ls -la", sona: "ls -la", mac: "ls -la" }
+        ]
+      },
+      {
+        id: "mac-course-files-2",
+        title: "Terminal and the zsh Shell",
+        duration: "7 min",
+        body: "Terminal is in Applications, Utilities, or one Spotlight search away. Since macOS Catalina the default shell is zsh, which behaves almost exactly like Bash for everyday work, and its settings file is ~/.zshrc. ls, cd, pwd, mkdir, cp, mv, grep, find, and man all work as they do on Linux. VoiceOver reads Terminal output; VO+Shift+Down Arrow interacts with the text so you can read it line by line.\n\nThe Mac also has commands of its own. open opens a file or folder as if you double-clicked it, and open -a TextEdit notes.txt picks the app. pbcopy and pbpaste connect the clipboard to the shell, so ls | pbcopy copies a folder list. mdfind searches with Spotlight from the command line. say \"hello\" speaks text aloud, which makes a handy alert at the end of a long job. Some Mac tools use options that differ from Linux, so read man pages before copying commands from a Linux guide.",
+        takeaways: [
+          "zsh is the default shell since Catalina; its settings are in ~/.zshrc.",
+          "open, pbcopy, pbpaste, mdfind, and say are handy Mac-only commands.",
+          "Most Linux commands work, but some options differ, so check man pages."
+        ],
+        commands: [
+          { label: "Copy command output to the clipboard", windows: "dir | clip", linux: "ls | xclip -selection clipboard", sona: "ls | xclip -selection clipboard", mac: "ls | pbcopy" },
+          { label: "Search files by content and name", windows: "findstr /s /i \"word\" *", linux: "grep -rn \"word\" .", sona: "grep -rn \"word\" .", mac: "mdfind \"word\"" }
+        ]
+      },
+      {
+        id: "mac-course-files-3",
+        title: "Homebrew and Developer Tools",
+        duration: "6 min",
+        body: "macOS has no built-in package manager for command line tools, so most Mac users install Homebrew from brew.sh. First install Apple's Command Line Tools with xcode-select --install, which brings git, make, and compilers. On Apple silicon Macs Homebrew lives in /opt/homebrew; on Intel Macs it uses /usr/local.\n\nbrew search finds packages, brew install adds a command line tool such as wget or ffmpeg, and brew install --cask installs a full desktop app such as VLC or Firefox. brew update refreshes the list of packages, brew upgrade updates everything you installed, brew list shows what you have, and brew uninstall removes something. brew doctor checks for common setup problems. Homebrew is to the Mac what apt is to Ubuntu, winget is to Windows, and nix profile is to Sona. Install only what you need, and read what a formula does before you install it.",
+        takeaways: [
+          "Run xcode-select --install first to get git and compilers.",
+          "brew install adds tools; brew install --cask adds desktop apps; brew upgrade updates them.",
+          "Homebrew lives in /opt/homebrew on Apple silicon and /usr/local on Intel Macs."
+        ],
+        commands: [
+          { label: "Update every installed package", windows: "winget upgrade --all", linux: "sudo apt update && sudo apt upgrade", sona: "nix profile upgrade --all", mac: "brew update && brew upgrade" },
+          { label: "Install developer tools", windows: "winget install Git.Git", linux: "sudo apt install build-essential git", sona: "nix-shell -p git gcc", mac: "xcode-select --install" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "mc2-q1", q: "Where is your home folder on a Mac?", choices: ["C:\\Users\\name", "/Users/name", "/home/name", "/Applications"], answer: 1, explain: "macOS keeps home folders in /Users; Linux uses /home." },
+      { id: "mc2-q2", q: "Which Finder shortcut opens Go to Folder so you can type a path?", choices: ["Command+Shift+G", "Command+Q", "Control+L", "Command+F5"], answer: 0, explain: "Command+Shift+G opens Go to Folder." },
+      { id: "mc2-q3", q: "What is the default shell in Terminal since macOS Catalina?", choices: ["PowerShell", "zsh", "fish", "CMD"], answer: 1, explain: "Apple switched the default shell from Bash to zsh in Catalina." },
+      { id: "mc2-q4", q: "Which Mac command sends text to the clipboard?", choices: ["clip", "pbcopy", "xclip", "copy-con"], answer: 1, explain: "pbcopy copies standard input to the clipboard; pbpaste pastes it." },
+      { id: "mc2-q5", q: "Which Homebrew command installs a desktop app such as VLC?", choices: ["brew install --cask vlc", "brew doctor vlc", "apt install vlc", "open vlc"], answer: 0, explain: "Casks install full desktop apps; plain brew install adds command line tools." },
+      { id: "mc2-q6", q: "What should you install before Homebrew on a new Mac?", choices: ["Windows", "The Command Line Tools (xcode-select --install)", "A second monitor", "Flatpak"], answer: 1, explain: "Homebrew needs Apple's Command Line Tools for git and compilers." }
+    ]
+  },
+  {
+    id: "mac-course-support",
+    number: 20,
+    level: "mac-course",
+    platform: "Mac",
+    title: "Mac Course 3: Backups, Security, and Mac Support",
+    summary: "Back up with Time Machine, protect a Mac with FileVault, Gatekeeper, and the firewall, and fix problems with Activity Monitor, logs, and Recovery.",
+    lectures: [
+      {
+        id: "mac-course-support-1",
+        title: "Time Machine and iCloud",
+        duration: "6 min",
+        body: "Time Machine is the Mac's built-in backup. Plug in an external drive, open System Settings, General, Time Machine, and add the drive as a backup disk. From then on it backs up every hour, keeping hourly copies for a day, daily copies for a month, and weekly copies until the drive fills. You can restore one file, a whole folder, or the entire Mac from Recovery or with Migration Assistant on a new Mac.\n\nIn Terminal, tmutil startbackup starts a backup now, tmutil latestbackup shows the newest one, and tmutil listbackups lists them all. iCloud Drive keeps Desktop and Documents in sync across Apple devices, but sync is not a backup: delete a file on one device and it disappears from the others. Follow the 3-2-1 rule here too: three copies, on two kinds of storage, with one away from home. The same idea applies on Sona with rsync, git, and system generations.",
+        takeaways: [
+          "Time Machine backs up hourly to an external drive and can restore a file or a whole Mac.",
+          "tmutil startbackup and tmutil listbackups control backups from Terminal.",
+          "iCloud sync is not a backup; follow the 3-2-1 rule on every system."
+        ],
+        commands: [
+          { label: "Start a backup now", windows: "wbadmin start backup (or File History)", linux: "rsync -avh ~/ /media/backup/home/", sona: "rsync -avh ~/ /run/media/$USER/backup/home/", mac: "tmutil startbackup" },
+          { label: "List backups", windows: "wbadmin get versions", linux: "ls /media/backup", sona: "ls /run/media/$USER/backup", mac: "tmutil listbackups" }
+        ]
+      },
+      {
+        id: "mac-course-support-2",
+        title: "Mac Security: FileVault, Gatekeeper, Firewall, and Passwords",
+        duration: "7 min",
+        body: "FileVault encrypts the whole drive, so a lost or stolen Mac does not give away your files. Turn it on in System Settings, Privacy and Security, and store the recovery key somewhere safe; fdesetup status tells you whether it is on. Gatekeeper checks that downloaded apps are signed and checked by Apple before they open. If an app is blocked, you can allow it in Privacy and Security, but only when you trust where it came from. spctl --status shows whether Gatekeeper is on.\n\nThe built-in firewall, in System Settings, Network, Firewall, blocks unwanted incoming connections. Saved passwords and passkeys live in the Keychain, and newer macOS versions have a Passwords app that shows them. Privacy and Security also controls which apps may use the microphone, camera, files, and Accessibility; screen readers, automation tools, and remote help apps need the Accessibility permission to work. Keep macOS updated, use a strong login password, and turn on two-factor authentication for your Apple Account.",
+        takeaways: [
+          "FileVault encrypts the drive; keep the recovery key safe and check with fdesetup status.",
+          "Gatekeeper blocks unsigned apps; the firewall blocks unwanted incoming connections.",
+          "Privacy and Security controls microphone, camera, files, and Accessibility permissions."
+        ],
+        commands: [
+          { label: "Check drive encryption", windows: "manage-bde -status", linux: "lsblk -f (look for crypto_LUKS)", sona: "lsblk -f (look for crypto_LUKS)", mac: "fdesetup status" },
+          { label: "Check the firewall", windows: "Get-NetFirewallProfile", linux: "sudo ufw status (or firewall-cmd --state)", sona: "sudo iptables -L -n (or sudo nft list ruleset)", mac: "/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate" }
+        ]
+      },
+      {
+        id: "mac-course-support-3",
+        title: "Fixing Mac Problems: Activity Monitor, Logs, Safe Mode, and Recovery",
+        duration: "7 min",
+        body: "When a Mac is slow, open Activity Monitor from Spotlight. Its CPU, Memory, Energy, Disk, and Network tabs list what each app uses; the Memory tab's Memory Pressure tells you whether the Mac needs more RAM or fewer open apps. In Terminal, top -o cpu lists the busiest processes. Console, or log show --last 1h in Terminal, shows system logs, and launchctl list shows background services, which macOS runs with launchd instead of systemd.\n\nIf a Mac will not start normally, try Safe Mode, which loads only essential software. On Apple silicon, shut down, hold the power button until startup options appear, select the disk, hold Shift, and choose Continue in Safe Mode; on Intel Macs, hold Shift while starting. macOS Recovery can reinstall macOS, restore from Time Machine, and run Disk Utility First Aid. Reach it on Apple silicon by holding the power button at startup and choosing Options, or on Intel by holding Command+R. Apple silicon Macs run Windows and Linux in virtual machines such as UTM or Parallels.",
+        takeaways: [
+          "Activity Monitor shows CPU, memory pressure, energy, disk, and network use per app.",
+          "log show and Console read logs; launchctl manages launchd background services.",
+          "Safe Mode and macOS Recovery (power button on Apple silicon, Command+R on Intel) fix startup problems."
+        ],
+        commands: [
+          { label: "Show the busiest processes", windows: "Ctrl+Shift+Esc (Task Manager)", linux: "top", sona: "top (or htop)", mac: "top -o cpu" },
+          { label: "Check and repair a drive", windows: "chkdsk C: /scan", linux: "sudo fsck /dev/sdX1 (unmounted)", sona: "sudo fsck /dev/sdX1 (unmounted)", mac: "diskutil verifyVolume /" }
+        ]
+      }
+    ],
+    quiz: [
+      { id: "mc3-q1", q: "How often does Time Machine back up by default?", choices: ["Once a year", "Every hour", "Only when you shut down", "Never by itself"], answer: 1, explain: "Time Machine makes hourly backups to the chosen backup disk." },
+      { id: "mc3-q2", q: "Why is iCloud Drive sync not a real backup?", choices: ["It is too slow", "Deleting a file on one device deletes it everywhere", "It only stores music", "It needs a printer"], answer: 1, explain: "Sync mirrors changes, including mistakes; backups keep older versions." },
+      { id: "mc3-q3", q: "What does FileVault do?", choices: ["Speeds up Wi-Fi", "Encrypts the whole drive", "Backs up to iCloud", "Installs apps"], answer: 1, explain: "FileVault is full-disk encryption; check it with fdesetup status." },
+      { id: "mc3-q4", q: "Which macOS feature blocks downloaded apps that are not signed and checked by Apple?", choices: ["Gatekeeper", "Spotlight", "Dock", "Rotor"], answer: 0, explain: "Gatekeeper verifies app signatures and notarization before opening." },
+      { id: "mc3-q5", q: "What does macOS use instead of systemd to run background services?", choices: ["cron only", "launchd (controlled with launchctl)", "Task Scheduler", "Flatpak"], answer: 1, explain: "launchd starts and manages services on macOS." },
+      { id: "mc3-q6", q: "How do you reach macOS Recovery on an Apple silicon Mac?", choices: ["Hold Command+R", "Hold the power button at startup and choose Options", "Press F8", "Hold Escape"], answer: 1, explain: "Apple silicon uses the power button; Command+R is for Intel Macs." }
+    ]
+  }
+);
+
+FLASHCARDS.push(
+  { id: "fc-37", deck: "Linux Course", front: "Find Your Distro", back: "cat /etc/os-release names the distribution; uname -r shows the kernel version." },
+  { id: "fc-38", deck: "Linux Course", front: "Install on Any Distro", back: "apt install (Debian, Ubuntu), dnf install (Fedora), pacman -S (Arch), nix profile add or Sona Manager (Sona)." },
+  { id: "fc-39", deck: "Linux Course", front: "Permission Numbers", back: "Read 4, write 2, execute 1. 755 for programs, 644 for normal files, 600 for private files. Avoid 777." },
+  { id: "fc-40", deck: "Linux Course", front: "Errors Since Boot", back: "journalctl -b -p err lists errors since this boot; journalctl -b -1 shows the boot before." },
+  { id: "fc-41", deck: "Mac Course", front: "VoiceOver Basics", back: "Command+F5 toggles VoiceOver. VO is Control+Option. VO+arrows move, VO+Space activates, VO+U opens the Rotor." },
+  { id: "fc-42", deck: "Mac Course", front: "Spotlight and Force Quit", back: "Command+Space opens Spotlight. Command+Option+Escape opens Force Quit. Command+Q quits an app." },
+  { id: "fc-43", deck: "Mac Course", front: "Homebrew", back: "brew install for tools, brew install --cask for apps, brew update && brew upgrade to update everything." },
+  { id: "fc-44", deck: "Mac Course", front: "Time Machine", back: "Hourly backups to an external drive. tmutil startbackup starts one now; tmutil listbackups lists them." }
 );
 
 var getModule = function (id) {
