@@ -1044,6 +1044,7 @@
         })
       ])
     ]));
+    renderMatching(main);
   }
 
   function renderExam(main) {
@@ -1577,6 +1578,128 @@
     main.appendChild(el("section", { class: "card" }, kids));
   }
 
+
+  // ---- Matching Challenge (Flashcards) ----
+  var mt = { course: LEVELS[0].id, size: "medium", round: null, result: "" };
+
+  function mtSay(text, tone, sound) {
+    announce(text, tone);
+    if (sound) playSound(sound);
+  }
+
+  function mtChoose(answer) {
+    var res = pickMatch(mt.round, answer);
+    if (!res) return;
+    if (!res.done) {
+      mt.result = res.message;
+      render();
+      focusId(res.moved ? "mt-answer-0" : "mt-prompt");
+      mtSay(res.message + " " + matchPromptText(mt.round), res.correct ? "success" : "warn", res.correct ? "correct" : "wrong");
+      return;
+    }
+    var r = mt.round;
+    var stars = matchStars(r);
+    state.matchBest = state.matchBest || {};
+    var old = state.matchBest[r.levelId];
+    state.matchBest[r.levelId] = betterQuiz(old, { score: r.score, stars: stars });
+    var nb = state.matchBest[r.levelId];
+    var newBest = !old || nb.score !== old.score || nb.stars !== old.stars;
+    saveState();
+    mt.result = res.message + " " + matchSummary(r) + (newBest ? " That is your best for this course." : "");
+    mt.round = null;
+    render();
+    focusId("mt-start");
+    mtSay(mt.result, "success", stars === 3 ? "course_complete" : "module_complete");
+  }
+
+  function renderMatching(main) {
+    var best = state.matchBest || {};
+    var courseSel = el("select", { id: "mt-course" }, LEVELS.map(function (l) {
+      var b = best[l.id];
+      return el("option", { value: l.id, text: l.name + (b ? ", best " + b.score + " points, " + b.stars + (b.stars === 1 ? " star" : " stars") : "") });
+    }));
+    courseSel.value = mt.course;
+    courseSel.disabled = !!mt.round;
+    courseSel.addEventListener("change", function () { mt.course = courseSel.value; mt.result = ""; render(); focusId("mt-course"); });
+    var sizeSel = el("select", { id: "mt-size" }, MATCH_SIZES.map(function (z) { return el("option", { value: z.id, text: z.name }); }));
+    sizeSel.value = mt.size;
+    sizeSel.disabled = !!mt.round;
+    sizeSel.addEventListener("change", function () { mt.size = sizeSel.value; });
+    var kids = [
+      el("h2", { id: "mt-title", text: "Matching Challenge" }),
+      el("p", { text: "Study for each course's quizzes by matching its quiz questions to their answers. A first-try match earns 10 points plus a streak bonus, a second try earns 5, and after two misses you see the right answer. No mistakes earns three stars." }),
+      el("div", { class: "field-row" }, [el("label", { for: "mt-course", text: "Course:" }), courseSel]),
+      el("div", { class: "field-row" }, [el("label", { for: "mt-size", text: "Level:" }), sizeSel])
+    ];
+    if (!mt.round) {
+      kids.push(el("div", { class: "btn-row" }, [el("button", { type: "button", id: "mt-start", class: "btn-primary", text: "Start Matching", onClick: function () {
+        mt.round = makeMatchRound(mt.course, mt.size); mt.result = "";
+        render(); focusId("mt-answer-0");
+        mtSay("Matching Challenge. " + matchPromptText(mt.round), "", "nav");
+      } })]));
+    } else {
+      kids.push(el("p", { id: "mt-prompt", class: "code-box", tabindex: "-1", text: matchPromptText(mt.round) }));
+      kids.push(el("p", { id: "mt-score", text: "Score " + mt.round.score + (mt.round.streak >= 2 ? ". Streak " + mt.round.streak : "") + "." }));
+      kids.push(el("div", { class: "mt-answers", role: "group", "aria-labelledby": "mt-prompt" }, mt.round.answers.map(function (a, i) {
+        return el("button", { type: "button", id: "mt-answer-" + i, class: "btn-secondary mt-answer", text: (i + 1) + ". " + a, onClick: function () { mtChoose(a); } });
+      })));
+      kids.push(el("div", { class: "btn-row" }, [el("button", { type: "button", class: "btn-secondary", text: "Stop Round", onClick: function () {
+        mt.round = null; mt.result = "Round stopped. Press Start Matching to try again."; render(); focusId("mt-start"); announce(mt.result);
+      } })]));
+    }
+    if (mt.result) kids.push(el("p", { id: "mt-result", class: "banner", text: mt.result }));
+    main.appendChild(el("section", { class: "card", "aria-labelledby": "mt-title" }, kids));
+  }
+
+  // ---- Study Guide ----
+  var studyCourseId = LEVELS[0].id;
+
+  function renderStudyGuide(main) {
+    var g = buildStudyGuide(studyCourseId);
+    var sel = el("select", { id: "sg-course" }, LEVELS.map(function (l) { return el("option", { value: l.id, text: l.name }); }));
+    sel.value = studyCourseId;
+    sel.addEventListener("change", function () { studyCourseId = sel.value; render(); focusId("sg-course"); });
+    main.appendChild(el("section", { class: "card" }, [
+      el("h2", { text: "Study Guides" }),
+      el("p", { text: "A study guide for every course: each module's summary, key points, commands to know, and every quiz question with its answer and why. Use headings to jump between modules, then practice with the Matching Challenge." }),
+      el("div", { class: "field-row" }, [el("label", { for: "sg-course", text: "Course:" }), sel]),
+      el("div", { class: "btn-row" }, [
+        el("button", { type: "button", class: "btn-secondary", text: "Read Study Guide Aloud", onClick: function () { speakText(studyGuideText(studyCourseId)); announce("Reading the study guide aloud. Press Stop Speech to stop."); } }),
+        el("button", { type: "button", class: "btn-primary", text: "Practice Matching for This Course", onClick: function () {
+          mt.course = studyCourseId; mt.round = null; mt.result = "";
+          state.toolTab = "cards"; switchView("tools");
+          focusId("mt-start");
+          announce("Matching Challenge for " + g.title.replace("Study Guide: ", "") + ". Choose a level and press Start Matching.");
+        } })
+      ])
+    ]));
+    var guide = el("article", { class: "card study-guide", "aria-labelledby": "sg-title" }, [
+      el("h2", { id: "sg-title", text: g.title }),
+      el("p", { text: g.summary }),
+      el("p", { class: "banner", text: "Study tip: read each module's key points, then cover the answers in the quiz review and say them yourself. Then play the Matching Challenge for this course." })
+    ]);
+    g.sections.forEach(function (sec) {
+      guide.appendChild(el("h3", { text: sec.title }));
+      guide.appendChild(el("p", { text: sec.summary }));
+      guide.appendChild(el("h4", { text: "Key points" }));
+      sec.lectures.forEach(function (l) {
+        guide.appendChild(el("p", { class: "sg-lecture", text: l.title }));
+        guide.appendChild(el("ul", {}, l.points.map(function (p) { return el("li", { text: p }); })));
+      });
+      if (sec.commands.length) {
+        guide.appendChild(el("h4", { text: "Commands to know" }));
+        guide.appendChild(el("ul", {}, sec.commands.map(function (c) {
+          return el("li", { text: c.label + ". Windows: " + c.windows + ". Linux: " + c.linux + ". Sona: " + c.sona + "." + (c.mac ? " Mac: " + c.mac + "." : "") });
+        })));
+      }
+      guide.appendChild(el("h4", { text: "Know this for the quiz" }));
+      guide.appendChild(el("ol", {}, sec.review.map(function (r) {
+        return el("li", {}, [el("p", { text: r.q }), el("p", { html: "<strong>Answer:</strong> " + escapeHtml(r.a) }), el("p", { text: "Why: " + r.why })]);
+      })));
+    });
+    main.appendChild(guide);
+  }
+
   // ---- Sign In and Save ----
   function field(id, labelText, type, extra) {
     var input = el("input", Object.assign({ id: id, type: type || "text", autocomplete: "off" }, extra || {}));
@@ -1781,6 +1904,7 @@
     else if (state.view === "progress") renderProgress(main);
     else if (state.view === "account") renderAccount(main);
     else if (state.view === "keyboard") renderKeyboard(main);
+    else if (state.view === "study") renderStudyGuide(main);
     else renderSettings(main);
   }
 

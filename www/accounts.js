@@ -6,8 +6,8 @@
 // stored only as a salted SHA-256 fingerprint, never as plain text.
 
 // typingScores: { drillId: { wpm, accuracy } }, keysFound: { keyId: true }, and
-// typingQuizBest: { quizId: { score, stars } } were added in 1.2.0.
-var PROGRESS_KEYS = ["learnerName", "completedLectures", "quizScores", "completedLabs", "practicedTranslator", "completedDecks", "itBestScore", "typingScores", "keysFound", "typingQuizBest"];
+// typingQuizBest: { quizId: { score, stars } }, and matchBest: { courseId: { score, stars } } were added in 1.2.0.
+var PROGRESS_KEYS = ["learnerName", "completedLectures", "quizScores", "completedLabs", "practicedTranslator", "completedDecks", "itBestScore", "typingScores", "keysFound", "typingQuizBest", "matchBest"];
 var LEARNER_NAME_MAX = 40;
 var BACKUP_KIND = "sona-computer-academy-progress";
 
@@ -60,12 +60,12 @@ function sha256Hex(text) {
 }
 
 function newProgress(name) {
-  return { learnerName: name || "", completedLectures: {}, quizScores: {}, completedLabs: {}, practicedTranslator: {}, completedDecks: {}, itBestScore: 0, typingScores: {}, keysFound: {}, typingQuizBest: {} };
+  return { learnerName: name || "", completedLectures: {}, quizScores: {}, completedLabs: {}, practicedTranslator: {}, completedDecks: {}, itBestScore: 0, typingScores: {}, keysFound: {}, typingQuizBest: {}, matchBest: {} };
 }
 
 function hasProgress(obj) {
   if (!obj) return false;
-  return ["completedLectures", "quizScores", "completedLabs", "practicedTranslator", "completedDecks", "typingScores", "keysFound", "typingQuizBest"].some(function (k) {
+  return ["completedLectures", "quizScores", "completedLabs", "practicedTranslator", "completedDecks", "typingScores", "keysFound", "typingQuizBest", "matchBest"].some(function (k) {
     return obj[k] && typeof obj[k] === "object" && Object.keys(obj[k]).length > 0;
   }) || Number(obj.itBestScore) > 0;
 }
@@ -122,8 +122,8 @@ function mergeProgress(a, b) {
   Object.keys(other.typingScores).forEach(function (id) {
     out.typingScores[id] = betterTyping(out.typingScores[id], other.typingScores[id]);
   });
-  Object.keys(other.typingQuizBest).forEach(function (id) {
-    out.typingQuizBest[id] = betterQuiz(out.typingQuizBest[id], other.typingQuizBest[id]);
+  ["typingQuizBest", "matchBest"].forEach(function (k) {
+    Object.keys(other[k]).forEach(function (id) { out[k][id] = betterQuiz(out[k][id], other[k][id]); });
   });
   if (!out.learnerName) out.learnerName = other.learnerName;
   return out;

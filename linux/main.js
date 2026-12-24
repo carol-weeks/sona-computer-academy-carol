@@ -19,6 +19,8 @@ try {
 const VERSION = "1.2.0";
 const ACCOUNT_PAGE = 7;
 const KEYBOARD_PAGE = 8;
+const FLASHCARDS_PAGE = 3;
+const STUDY_PAGE = 9;
 const APP_ID = "org.sona.ComputerAcademy";
 const NAME = "Sona Computer Academy";
 const HERE = GLib.path_get_dirname(System.programPath || System.programInvocationName);
@@ -30,11 +32,12 @@ function readText(path) {
 }
 
 const NS = (0, eval)(
-  ["course_data.js", "sounds.js", "accounts.js", "keyboard.js", "achievements.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
+  ["course_data.js", "sounds.js", "accounts.js", "keyboard.js", "achievements.js", "study.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
   "\n;({ LEVELS, MODULES, IT_QUESTIONS, TRANSLATOR_ITEMS, LAB_TASKS, FLASHCARDS, getModule, checkLabCommand, computeProgress, SOUND_NAMES, makeSound, wavBytes, " +
   "newProgress, hasProgress, pickProgress, applyProgress, mergeProgress, fixAccounts, learnerNames, findLearner, needsPassword, checkPassword, createLearner, changePassword, makeBackup, readBackup, backupFileName, spokenTime, SIGN_IN_DEFAULTS, progressKey, saveNotice, betterTyping, " +
   "KEY_GROUPS, KEYS, TOUR_ORDER, TYPING_DRILLS, findKeyByHardware, getKey, getDrill, describeKey, tourPrompt, scoreTyping, typingFeedback, TYPING_QUIZZES, makeTypingQuiz, gradeTypingRound, quizStars, typingQuizSummary, typingQuizRoundText, betterQuiz, SENTENCE_LESSONS, PRACTICE_SETS, getPracticeSet, practiceSetOf, nextPracticeItem, " +
-  "computeAchievements, earnedAchievementIds, newAchievements, achievementMessage, achievementSummary, achievementLine, courseAchievements })"
+  "computeAchievements, earnedAchievementIds, newAchievements, achievementMessage, achievementSummary, achievementLine, courseAchievements, " +
+  "STUDY_COURSES, buildStudyGuide, studyGuideText, MATCH_SIZES, makeMatchRound, pickMatch, matchStars, matchPromptText, matchSummary })"
 );
 
 if (ARGV.indexOf("--headless-check") !== -1) {
@@ -239,11 +242,13 @@ class AcademyWin {
     this.notebook.append_page(this.buildSettingsTab(), new Gtk.Label({ label: "Settings" }));
     this.notebook.append_page(this.buildAccountTab(), new Gtk.Label({ label: "Sign In and Save" }));
     this.notebook.append_page(this.buildKeyboardTab(), new Gtk.Label({ label: "Keyboard" }));
+    this.notebook.append_page(this.buildStudyGuideTab(), new Gtk.Label({ label: "Study Guide" }));
 
     this.notebook.connect("switch-page", (_nb, _page, num) => {
       this.audio.play("nav");
       if (num === 5) this.refreshProgressTab();
       if (num === ACCOUNT_PAGE) this.refreshAccountTab();
+      if (num === STUDY_PAGE && this.studyText) this.activeReadText = this.studyText;
       if (num !== KEYBOARD_PAGE) this.stopKbMode(true);
       else this.refreshKeyboardTab();
     });
@@ -387,6 +392,23 @@ class AcademyWin {
     const typingCount = NS.computeAchievements({}).filter(a => a.course === "typing").length;
     check(this.tachList.get_children().length === typingCount && /^You have earned \d+ of \d+ Typing Course achievements\.$/.test(this.tachSummaryLbl.get_text()), "Keyboard page lists the Typing Course achievements");
     check(this.tachList.get_children()[0].get_child().get_text().indexOf("★ Earned:") === 0, "earned typing achievements come first");
+    // Matching Challenge and Study Guide
+    this.studyCombo.set_active_id("typing");
+    check(this.studyText.indexOf("Study Guide: Typing and Keyboard Course") === 0 && this.studyText.indexOf("Know this for the quiz:") !== -1 && this.studyText.indexOf("Answer: Command") !== -1 && this.studyText.indexOf("Commands to know:") !== -1, "study guide has key points, commands, and quiz answers");
+    this.studyCombo.set_active_id("history");
+    this.practiceStudyCourse();
+    check(this.notebook.get_current_page() === FLASHCARDS_PAGE && this.matchCourseCombo.get_active_id() === "history", "Practice Matching opens the Flashcards page with the course chosen");
+    this.matchSizeCombo.set_active_id("easy");
+    this.startMatch();
+    check(this.match && this.match.pairs.length === 4 && this.matchAnswerBox.get_children().length === 4, "an easy round has 4 questions and 4 answer buttons");
+    const wrong = this.match.answers.find(a => a !== this.match.pairs[0].a);
+    this.chooseMatch(wrong);
+    check(this.match.index === 0 && this.matchResultLbl.get_text().indexOf("Try once more") !== -1, "a wrong pick gives a second try");
+    this.chooseMatch(this.match.pairs[0].a);
+    check(this.match.index === 1 && this.match.score === 5 && this.matchAnswerBox.get_children().length === 3, "a second-try match earns 5 and removes the answer");
+    while (this.match) this.chooseMatch(this.match.pairs[this.match.index].a);
+    check(this.data.matchBest.history && this.data.matchBest.history.stars === 2 && this.matchResultLbl.get_text().indexOf("Round finished") !== -1, "the round finishes, saves the best, and gives two stars for one mistake");
+    check(this.lastAchievement.indexOf("Match Maker") !== -1, "Match Maker unlocks: " + this.lastAchievement);
     this.notebook.set_current_page(0);
     print("SELFTEST " + (out.some(l => l.startsWith("FAIL")) ? "FAILED" : "PASSED") + "\n" + out.join("\n"));
     this.quit();
@@ -852,6 +874,7 @@ class AcademyWin {
     for (const c of NS.FLASHCARDS) if (decks.indexOf(c.deck) === -1) decks.push(c.deck);
     for (const d of decks) this.deckCombo.append(d, d === "All" ? `All Decks (${NS.FLASHCARDS.length} cards)` : d);
     this.deckCombo.set_active(0);
+    accName(this.deckCombo, "Flashcard deck", null);
     this.deckCombo.connect("changed", () => {
       this.cardDeck = this.deckCombo.get_active_id() || "All";
       this.cardIdx = 0;
@@ -871,7 +894,181 @@ class AcademyWin {
     row.pack_start(this.mkBtn("Previous Card", () => { const cards = this.deckCards(); this.cardIdx = (this.cardIdx - 1 + cards.length) % cards.length; this.cardFlipped = false; this.refreshFlashcard(); }, null), false, false, 0);
     row.pack_start(this.mkBtn("Got It / Next", () => this.nextFlashcard(), null), false, false, 0);
     box.pack_start(row, false, false, 0);
+
+    // Matching Challenge
+    const mc = this.mkSection(box, "Matching Challenge");
+    mc.pack_start(new Gtk.Label({ xalign: 0, wrap: true, label: "Study for each course's quizzes by matching its quiz questions to their answers. A first-try match earns 10 points plus a streak bonus, a second try earns 5, and after two misses you hear the right answer. No mistakes earns three stars." }), false, false, 0);
+    const mRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    const mLbl = new Gtk.Label({ label: "C_ourse:", use_underline: true, xalign: 0 });
+    this.matchCourseCombo = new Gtk.ComboBoxText({ hexpand: true });
+    mLbl.set_mnemonic_widget(this.matchCourseCombo);
+    accName(this.matchCourseCombo, "Course to match", null);
+    const zLbl = new Gtk.Label({ label: "Le_vel:", use_underline: true, xalign: 0 });
+    this.matchSizeCombo = new Gtk.ComboBoxText();
+    zLbl.set_mnemonic_widget(this.matchSizeCombo);
+    accName(this.matchSizeCombo, "Matching level", "Easy 4 pairs, Medium 6, Hard 8");
+    for (const z of NS.MATCH_SIZES) this.matchSizeCombo.append(z.id, z.name);
+    this.matchSizeCombo.set_active_id("medium");
+    mRow.pack_start(mLbl, false, false, 0);
+    mRow.pack_start(this.matchCourseCombo, true, true, 0);
+    mRow.pack_start(zLbl, false, false, 0);
+    mRow.pack_start(this.matchSizeCombo, false, false, 0);
+    mc.pack_start(mRow, false, false, 0);
+    const msRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    this.btnMatchStart = this.mkBtn("Start Matching", () => this.startMatch(), "Start a round for the chosen course and level");
+    this.btnMatchStop = this.mkBtn("Stop Round", () => this.stopMatch(), null);
+    msRow.pack_start(this.btnMatchStart, false, false, 0);
+    msRow.pack_start(this.btnMatchStop, false, false, 0);
+    mc.pack_start(msRow, false, false, 0);
+    this.matchPromptLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true, selectable: true });
+    accName(this.matchPromptLbl, "Matching question", null);
+    mc.pack_start(this.matchPromptLbl, false, false, 0);
+    this.matchAnswerBox = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6 });
+    mc.pack_start(this.matchAnswerBox, false, false, 0);
+    this.matchResultLbl = new Gtk.Label({ label: "", xalign: 0, wrap: true, selectable: true });
+    mc.pack_start(this.matchResultLbl, false, false, 0);
+    this.fillMatchCourses();
+    this.btnMatchStop.set_sensitive(false);
+
+    const scroll = new Gtk.ScrolledWindow({ hscrollbar_policy: Gtk.PolicyType.NEVER });
+    scroll.add(box);
+    return scroll;
+  }
+
+  fillMatchCourses() {
+    const keep = this.matchCourseCombo.get_active_id() || NS.LEVELS[0].id;
+    const best = this.data.matchBest || {};
+    this.matchCourseCombo.remove_all();
+    for (const l of NS.LEVELS) {
+      const b = best[l.id];
+      this.matchCourseCombo.append(l.id, l.name + (b ? ` — best ${b.score} points, ${b.stars} ${b.stars === 1 ? "star" : "stars"}` : ""));
+    }
+    this.matchCourseCombo.set_active_id(keep);
+  }
+
+  matchSay(text, sound) {
+    this.statusLbl.set_text(text);
+    this.activeReadText = text;
+    if (sound) this.audio.play(sound);
+    this.say(text, true);
+  }
+
+  startMatch(rnd) {
+    const course = this.matchCourseCombo.get_active_id() || NS.LEVELS[0].id;
+    this.match = NS.makeMatchRound(course, this.matchSizeCombo.get_active_id() || "medium", rnd);
+    this.matchResultLbl.set_text("");
+    this.btnMatchStart.set_sensitive(false);
+    this.btnMatchStop.set_sensitive(true);
+    this.matchCourseCombo.set_sensitive(false);
+    this.matchSizeCombo.set_sensitive(false);
+    this.showMatch("Matching Challenge. ");
+  }
+
+  showMatch(before) {
+    for (const ch of this.matchAnswerBox.get_children()) this.matchAnswerBox.remove(ch);
+    const m = this.match;
+    const text = NS.matchPromptText(m);
+    this.matchPromptLbl.set_text(text);
+    m.answers.forEach((a, i) => {
+      const b = this.mkBtn(`${i + 1}. ${a}`, () => this.chooseMatch(a), "Match this answer to the question");
+      b.get_child().set_line_wrap(true);
+      b.get_child().set_xalign(0);
+      this.matchAnswerBox.pack_start(b, false, false, 0);
+    });
+    this.matchAnswerBox.show_all();
+    this.matchSay((before || "") + text, null);
+    const first = this.matchAnswerBox.get_children()[0];
+    if (first) first.grab_focus();
+  }
+
+  chooseMatch(answer) {
+    if (!this.match) return;
+    const res = NS.pickMatch(this.match, answer);
+    if (!res) return;
+    this.matchResultLbl.set_text(res.message);
+    if (!res.done) {
+      this.audio.play(res.correct ? "correct" : "wrong");
+      if (res.moved) this.showMatch(res.message + " ");
+      else this.matchSay(res.message + " " + NS.matchPromptText(this.match), null);
+      return;
+    }
+    const m = this.match;
+    const stars = NS.matchStars(m);
+    const best = this.data.matchBest || (this.data.matchBest = {});
+    const old = best[m.levelId];
+    best[m.levelId] = NS.betterQuiz(old, { score: m.score, stars });
+    const newBest = !old || best[m.levelId].score !== old.score || best[m.levelId].stars !== old.stars;
+    this.save();
+    const summary = NS.matchSummary(m) + (newBest ? " That is your best for this course." : "");
+    this.endMatch();
+    this.matchPromptLbl.set_text(summary);
+    this.matchResultLbl.set_text(res.message + " " + summary);
+    this.matchSay(res.message + " " + summary, stars === 3 ? "course_complete" : "module_complete");
+    this.btnMatchStart.grab_focus();
+  }
+
+  endMatch() {
+    this.match = null;
+    for (const ch of this.matchAnswerBox.get_children()) this.matchAnswerBox.remove(ch);
+    this.btnMatchStart.set_sensitive(true);
+    this.btnMatchStop.set_sensitive(false);
+    this.matchCourseCombo.set_sensitive(true);
+    this.matchSizeCombo.set_sensitive(true);
+    this.fillMatchCourses();
+  }
+
+  stopMatch() {
+    if (!this.match) return;
+    this.endMatch();
+    this.matchPromptLbl.set_text("");
+    this.matchSay("Round stopped. Press Start Matching to try again.", "nav");
+    this.btnMatchStart.grab_focus();
+  }
+
+  // ---- Tab 10: Study Guide ----
+  buildStudyGuideTab() {
+    const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 8, margin: 12 });
+    const title = new Gtk.Label({ label: "Study Guides", xalign: 0 });
+    title.get_style_context().add_class("title");
+    box.pack_start(title, false, false, 0);
+    box.pack_start(new Gtk.Label({ xalign: 0, wrap: true, label: "A study guide for every course: each module's summary, key points, commands to know, and every quiz question with its answer and why. Read it with the arrow keys, hear it aloud, then practice with the Matching Challenge." }), false, false, 0);
+    const row = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    const lbl = new Gtk.Label({ label: "_Course:", use_underline: true, xalign: 0 });
+    this.studyCombo = new Gtk.ComboBoxText({ hexpand: true });
+    lbl.set_mnemonic_widget(this.studyCombo);
+    accName(this.studyCombo, "Course study guide", null);
+    for (const l of NS.LEVELS) this.studyCombo.append(l.id, l.name);
+    this.studyCombo.connect("changed", () => this.showStudyGuide());
+    row.pack_start(lbl, false, false, 0);
+    row.pack_start(this.studyCombo, true, true, 0);
+    box.pack_start(row, false, false, 0);
+    const bRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 8 });
+    bRow.pack_start(this.mkBtn("Read Study Guide Aloud", () => this.say(this.studyText, true), "Alt+R also reads it; Escape stops speech"), false, false, 0);
+    bRow.pack_start(this.mkBtn("Practice Matching for This Course", () => this.practiceStudyCourse(), "Go to the Matching Challenge on the Flashcards page with this course chosen"), false, false, 0);
+    box.pack_start(bRow, false, false, 0);
+    this.studyView = new Gtk.TextView({ editable: false, wrap_mode: Gtk.WrapMode.WORD, cursor_visible: true });
+    accName(this.studyView, "Study guide", "Use the arrow keys to read line by line");
+    const sc = new Gtk.ScrolledWindow();
+    sc.add(this.studyView);
+    box.pack_start(sc, true, true, 0);
+    this.studyCombo.set_active(0);
     return box;
+  }
+
+  showStudyGuide() {
+    const id = this.studyCombo.get_active_id();
+    if (!id) return;
+    this.studyText = NS.studyGuideText(id);
+    this.studyView.get_buffer().set_text(this.studyText, -1);
+    this.activeReadText = this.studyText;
+  }
+
+  practiceStudyCourse() {
+    const id = this.studyCombo.get_active_id();
+    this.matchCourseCombo.set_active_id(id);
+    this.notebook.set_current_page(FLASHCARDS_PAGE);
+    this.btnMatchStart.grab_focus();
+    this.matchSay("Matching Challenge for " + NS.LEVELS.find(l => l.id === id).name + ". Choose a level and press Start Matching.", "nav");
   }
 
   deckCards() {
@@ -1245,6 +1442,7 @@ class AcademyWin {
     this.refreshFlashcard();
     this.refreshAccountTab();
     if (this.kbInfoLbl) this.refreshKeyboardTab(true);
+    if (this.match) this.endMatch(); else if (this.matchCourseCombo) this.fillMatchCourses();
   }
 
   signIn() {

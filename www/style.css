@@ -462,3 +462,25 @@ input[type="file"] {
   border-left: 4px solid currentColor;
   padding-left: 10px;
 }
+
+.mt-answers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.mt-answer {
+  text-align: left;
+  min-height: 48px;
+  white-space: normal;
+}
+
+.study-guide h3 {
+  margin-top: 24px;
+}
+
+.study-guide .sg-lecture {
+  font-weight: 600;
+  margin-bottom: 2px;
+}

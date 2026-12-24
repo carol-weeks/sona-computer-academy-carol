@@ -98,6 +98,9 @@ function achievementList() {
     { id: "tquiz-all", group: "Typing Quizzes", name: "Typing Quiz Champion", desc: "Get three stars on all 4 typing quizzes.", check: function (st) { var q = st.typingQuizBest || {}; return [D.TYPING_QUIZZES.filter(function (t) { return q[t.id] && Number(q[t.id].stars) >= 3; }).length, D.TYPING_QUIZZES.length]; } },
     { id: "wpm-70", group: "Typing", name: "Rocket Fingers", desc: "Type 70 words a minute with at least 95 percent accuracy.", check: function (st) { return [Math.min(bestWpm(st, 95), 70), 70]; } },
     { id: "typing-scholar", group: "Typing", name: "Typing Scholar", desc: "Finish all 12 lectures of the Typing and Keyboard Course.", check: function (st) { return [typingLectures.filter(function (l) { return (st.completedLectures || {})[l.id]; }).length, typingLectures.length]; } },
+    { id: "match-1", group: "Study Tools", name: "Match Maker", desc: "Finish a Matching Challenge round.", check: function (st) { return [Object.keys(st.matchBest || {}).length ? 1 : 0, 1]; } },
+    { id: "match-3stars", group: "Study Tools", name: "Perfect Match", desc: "Get three stars, no mistakes, in a Matching Challenge round.", check: function (st) { var m = st.matchBest || {}; return [Object.keys(m).filter(function (id) { return Number(m[id].stars) >= 3; }).length ? 1 : 0, 1]; } },
+    { id: "match-all", group: "Study Tools", name: "Matching Master", desc: "Get three stars in the Matching Challenge for every course.", check: function (st) { var m = st.matchBest || {}; return [D.LEVELS.filter(function (l) { return m[l.id] && Number(m[l.id].stars) >= 3; }).length, D.LEVELS.length]; } },
     { id: "certificate", group: "Certificate", name: "Graduate", desc: "Unlock the Sona Computer Academy certificate.", check: function (st) { return [D.computeProgress(st).certificateUnlocked ? 1 : 0, 1]; } }
   );
   // One for each typing course module quiz, each sentence stage, and three stars on each typing quiz.
